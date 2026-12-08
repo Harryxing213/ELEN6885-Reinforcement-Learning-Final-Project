@@ -1,0 +1,39 @@
+{
+  "source": "/Users/kaziren/PycharmProjects/PythonProject/ELEN6885/Experiment/TD0.py",
+  "fractional_bits": [
+    2,
+    3,
+    4,
+    6,
+    8,
+    10,
+    12,
+    16
+  ],
+  "seed": 6885,
+  "alpha": 0.1,
+  "beta": 0.05,
+  "gamma": 1.0,
+  "episodes": 10000,
+  "python": "3.12.9",
+  "numpy": "2.3.5",
+  "matplotlib": "3.11.2",
+  "sha256_before": {
+    "/Users/kaziren/PycharmProjects/PythonProject/ELEN6885/Experiment/TD0.py": "ab41eb6442003dc580d96f31053cb254702d20a6ef27d5aa8aa059ebe19be580",
+    "/Users/kaziren/PycharmProjects/PythonProject/ELEN6885/Environment/simple_line_environment.py": "1e067308b70fc45692baa26a09724bf8afcf6288b18455e7b2878fddbb63b4bc"
+  },
+  "sha256_after": {
+    "/Users/kaziren/PycharmProjects/PythonProject/ELEN6885/Experiment/TD0.py": "ab41eb6442003dc580d96f31053cb254702d20a6ef27d5aa8aa059ebe19be580",
+    "/Users/kaziren/PycharmProjects/PythonProject/ELEN6885/Environment/simple_line_environment.py": "1e067308b70fc45692baa26a09724bf8afcf6288b18455e7b2878fddbb63b4bc"
+  },
+  "source_unchanged": true,
+  "all_float_histories_identical": true,
+  "all_policy_histories_identical": true,
+  "rmse_definition": "sqrt(mean((V[1:6] - current_policy_true_values)**2))",
+  "q_rmse_definition": "sqrt(mean((Vq[1:6] - current_policy_true_values)**2))",
+  "original_plot_names": [
+    "rmse.png",
+    "q_rmse.png"
+  ],
+  "note": "Only the in-memory FRAC_BITS global is overridden. Original main(), quantize(), policy updates and per-episode true-value calculations are executed unchanged."
+}
