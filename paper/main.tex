@@ -1,0 +1,217 @@
+%%%% ELEN E6885 final project report (ICML 2025 style, 5 pages + references + statements)
+\documentclass{article}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\newcommand{\theHalgorithm}{\arabic{algorithm}}
+\usepackage[accepted]{icml2025}
+\usepackage{amsmath,amssymb,mathtools,amsthm}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+% The "accepted" option prints an ICML proceedings notice; this is a course report.
+\makeatletter
+\newcommand{\draftlabel}{Draft 1, December 15, 2026. }   % set to {} for the final version
+\renewcommand{\ICML@appearing}{\draftlabel Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026.}
+\makeatother
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Vx}{V^{\circ}}
+\newcommand{\rnd}[1]{\left[#1\right]_{\Delta}}
+\input{numbers}
+
+\icmltitlerunning{How Many Bits Does TD Learning Need?}
+
+\begin{document}
+
+\twocolumn[
+\icmltitle{How Many Bits Does TD Learning Need?\\
+Rounding as a Reward Perturbation in Fixed-Point Temporal-Difference Learning}
+
+\begin{icmlauthorlist}
+\icmlauthor{Yen Chung Lo}{cu}
+\icmlauthor{Hanyang Xing}{cu}
+\end{icmlauthorlist}
+\icmlaffiliation{cu}{Columbia University, New York, NY, USA}
+\icmlcorrespondingauthor{Yen Chung Lo}{yl5972@columbia.edu}
+\icmlkeywords{reinforcement learning, temporal-difference learning, fixed-point arithmetic, quantization}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+
+\begin{abstract}
+\input{abstract}
+\end{abstract}
+
+\section{Introduction}
+Tabular temporal-difference (TD) methods are small enough to run on microcontrollers and FPGAs, and
+published Q-learning accelerators store the value table in fixed point
+\citep{dasilva2019,spano2019,sutisna2023}. The word length is chosen by experiment: a few formats are
+simulated on one task and the cheapest one that still works is kept \citep{oguchi2022}. Such a choice says
+nothing about another task or another step size.
+
+The difficulty is easy to state. A table entry with $F$ fractional bits moves in steps of
+$\Delta=2^{-F}$, while a TD update asks it to move by $\alpha\delta$, which is small when the step size
+$\alpha$ is small or the TD error $\delta$ is small. Two things can go wrong: the update rounds to zero and
+learning stops, or the part rounded away has a nonzero mean and the table drifts. Both are known for LMS
+adaptive filters \citep{gitlin1973,caraiscos1984} and for quantized stochastic gradient descent
+\citep{li2017}. TD learning adds bootstrapping: an error in one state is handed on to the states before
+it.
+
+We analyse TD(0) and Q-learning with a rounded value word and test the analysis with a bit-exact
+simulator. It rests on one line of algebra: a fixed-point update is the exact update with the reward
+changed from $r$ to $r-e/\alpha$, where $e$ is the rounding error of that update. Rounding is a
+perturbation of the reward, amplified by $1/\alpha$. Our contributions are:
+\begin{itemize}\setlength\itemsep{0pt}
+\item \textbf{An exact identity and a pathwise bound} (\cref{lem:identity,thm:sandwich}): the fixed-point
+table stays within $(\Delta/\alpha)M_t$ of the floating-point table on every path, where $M_t$ is a table
+of remaining steps.
+\item \textbf{The dead zone} (\cref{prop:dead}): round-to-nearest can stall only below
+$\log_2\!\big(1/(2\alpha\delta^*)\big)$ fractional bits, one more bit for each halving of $\alpha$.
+\item \textbf{Truncation is a per-step penalty} of $\Delta/(2\alpha)$ (\cref{prop:shift,prop:control}). It
+biases predictions by the penalty times the remaining steps, changes the learned policy below a word
+length that dynamic programming predicts, and is harmless when no penalty can change the optimal policy.
+\item \textbf{An error floor} (\cref{cor:floor}): at the best step size the error falls like $2^{-F/2}$
+for stochastic rounding and $2^{-F/3}$ for truncation.
+\item \textbf{Experiments} on random walks, two FrozenLake maps, cliff walking and a trading task, and a
+test of learned precision selection on \numCheckpoints{} checkpoints of an actor--critic learner
+(\cref{sec:exp}).
+\end{itemize}
+
+\section{Background and Related Work}
+\textbf{TD learning.} For a finite Markov decision process with discount $\gamma$, TD(0) evaluates a policy
+$\pi$ by $V(S_t)\leftarrow V(S_t)+\alpha\delta_t$ with
+$\delta_t=R_{t+1}+\gamma V(S_{t+1})-V(S_t)$ \citep{sutton1988,sutton2018}; Q-learning replaces the target by
+$R_{t+1}+\gamma\max_a Q(S_{t+1},a)$ \citep{watkins1992}. Terminal states have value zero.
+
+\textbf{Fixed-point RL hardware.} FPGA and system-on-chip implementations of Q-learning report accuracy
+for a handful of formats \citep{dasilva2019,spano2019,sutisna2023}, and \citet{oguchi2022} study by
+experiment how a reduced precision degrades Q-learning on FrozenLake. For deep RL, fixed-point and
+half-precision training need additional numerical measures \citep{yang2021,bjorck2021}. None of these gives a
+rule that carries over to another task.
+
+\textbf{Finite word length in adaptive algorithms.} For digital LMS filters, \citet{gitlin1973} showed that
+the residual error of a quantized gradient algorithm grows as the step size shrinks, and
+\citet{caraiscos1984} derived a roundoff term inversely proportional to the step size and the condition
+under which adaptation stops. In neural-network training, deterministic rounding can leave the weights
+where they started, and stochastic rounding avoids this \citep{hohfeld1992,gupta2015,li2017,croci2022}.
+
+\textbf{Perturbed TD learning.} \citet{mitra2024} analyse TD learning when the update direction is
+compressed for communication, with error feedback; the stored values keep full precision.
+Q-learning with corrupted or noisy rewards converges to the fixed point of a perturbed Bellman operator
+\citep{maity2024,wang2020}. A constant added to every reward is not a potential-based shaping, so in
+episodic tasks it can change the optimal policy \citep{ng1999,sun2022}.
+
+\textbf{What is new.} In a targeted, non-exhaustive search we found no analysis of fixed-point TD(0) or
+Q-learning by rounding mode. The identity below puts rounding in the perturbed-reward form.
+
+\section{Approach: Rounding as a Reward Perturbation}
+\label{sec:theory}
+\textbf{Setting.} The value table lives on the grid $\Delta\mathbb{Z}$, $\Delta=2^{-F}$. The step size and
+the discount are fixed-point constants, the products are exact, and the increment is rounded once, when it
+is written back:
+\begin{equation}
+V_{t+1}(S_t)=V_t(S_t)+\rnd{\alpha\delta_t}.
+\label{eq:fx}
+\end{equation}
+$\rnd{x}$ is $x$ rounded to a multiple of $\Delta$ and $e_t=\alpha\delta_t-\rnd{\alpha\delta_t}$ is the
+rounding error. Truncation (floor) has $e_t\in[0,\Delta)$, round-to-nearest $|e_t|\le\Delta/2$, and
+stochastic rounding, which rounds up with probability equal to the discarded fraction, has
+$\E[e_t\mid\text{past}]=0$. We assume no overflow; the simulator counts saturations and all reported runs
+have none. $\Vx_t$ is exact TD(0) on the same transitions, and
+$N_\gamma(s)=\E_\pi[\sum_{t<T}\gamma^t\mid S_0=s]$ is the expected discounted number of remaining steps.
+
+\begin{lemma}[Reward perturbation]\label{lem:identity}
+Update \eqref{eq:fx} is the exact TD(0) update with the reward $R_{t+1}-e_t/\alpha$. The same holds for
+Sarsa and Q-learning.
+\end{lemma}
+\noindent This is \eqref{eq:fx} with $\rnd{\alpha\delta_t}=\alpha\delta_t-e_t$: at $\alpha=0.01$, half an
+LSB of rounding acts like 50 LSBs of reward.
+
+\begin{theorem}[Pathwise sandwich]\label{thm:sandwich}
+Let $M_t$ be the table that exact TD(0) produces on the same transitions when it starts from zero and
+every reward is replaced by 1. If $e_{\mathrm{lo}}\le e_k\le e_{\mathrm{hi}}$ for all $k<t$, then
+\[
+\Vx_t-\frac{e_{\mathrm{hi}}}{\alpha}M_t\;\le\;V_t\;\le\;\Vx_t-\frac{e_{\mathrm{lo}}}{\alpha}M_t ,
+\]
+and $0\le M_t\le 1/(1-\gamma)$.
+\end{theorem}
+\noindent\emph{Proof sketch.} By \cref{lem:identity}, $D_t=V_t-\Vx_t$ is itself exact TD(0), started at
+zero and driven by the rewards $-e_t/\alpha$. This recursion is linear and, for $\alpha\le1$, monotone in
+the rewards. Full proofs are in the supplement. \hfill$\square$
+
+\noindent Round-to-nearest therefore stays within $(\Delta/2\alpha)M_t$ of the floating-point table,
+truncation never exceeds it, and stochastic rounding is unbiased at every step in prediction. A smaller
+step size loosens every bound, the opposite of floating point.
+
+\textbf{The dead zone.} A table is frozen if no transition the policy can generate changes it. With
+round-to-nearest this means $|\delta|\le\Delta/(2\alpha)$ for every such transition; with truncation,
+$0\le\delta<\Delta/\alpha$.
+\begin{proposition}[Dead zone]\label{prop:dead}
+Let $\delta^*=\min_V\max|\delta|$ over the transitions with positive probability, and $\delta^+$ the same
+minimum over tables whose TD errors are all non-negative. Round-to-nearest can freeze only if
+$F\le\log_2\!\big(1/(2\alpha\delta^*)\big)$, truncation only if $F<\log_2\!\big(1/(\alpha\delta^+)\big)$.
+A frozen table is within $(\Delta/2\alpha)N_\gamma$ of $v_\pi$ (round-to-nearest).
+\end{proposition}
+\noindent Both constants are linear programs. For a random walk with $n$ states, $\delta^*=1/(n+1)$ and
+$\delta^+=1$. Deterministic dynamics have $\delta^*=0$, so no word length rules a stall out. The same
+arithmetic applies before learning starts: an all-zero table never moves under round-to-nearest if
+$\alpha|r|<\Delta/2$ for the rewards it sees.
+
+\textbf{The reward shift.} Above the dead zone the mean of the rounding error matters.
+\begin{proposition}[Reward shift, mean-field]\label{prop:shift}
+If $e_t$ has mean $\bar e$ and is otherwise uncorrelated with the path, the mean deviation from exact
+TD(0) is $-(\bar e/\alpha)N_\gamma$: the policy is evaluated in the MDP with rewards $r-\bar e/\alpha$.
+\end{proposition}
+\noindent Truncation has $\bar e=\Delta/2$ when the discarded bits are spread out: it is a penalty of
+$\Delta/(2\alpha)$ on every step. Round-half-even and stochastic rounding have $\bar e=0$.
+
+\begin{corollary}[Error floor, scaling]\label{cor:floor}
+Let the mean-square error of exact TD(0) be $\kappa\alpha$. With stochastic rounding the best step size
+for a given $\Delta$ is proportional to $\Delta$, and the best error to $\Delta^{1/2}$. With truncation the
+best step size is proportional to $\Delta^{2/3}$ and the best error to $\Delta^{1/3}$.
+\end{corollary}
+\noindent For stochastic rounding the rounding noise, of variance proportional to $\Delta^2/\alpha$, is
+traded against $\kappa\alpha$; for truncation the squared bias $(\Delta N_\gamma/2\alpha)^2$ is. Halving
+the error thus costs two bits with stochastic rounding and three with truncation, while storing the
+result to that accuracy costs one. Round-to-nearest is not covered: near the dead zone its errors are
+not zero-mean.
+
+\textbf{Control.} \cref{lem:identity} holds for Q-learning, and the update is monotone in the table.
+\begin{proposition}[Control]\label{prop:control}
+On the transitions that the fixed-point learner experiences, exact Q-learning with rewards
+$r-e_{\mathrm{hi}}/\alpha$ lies below $Q_t$ and exact Q-learning with rewards $r-e_{\mathrm{lo}}/\alpha$
+lies above it.
+\end{proposition}
+\noindent In the mean, truncated Q-learning learns the optimal action values of the task with a penalty
+$c=\Delta/(2\alpha)$ on every step. In an episodic task such a penalty rewards ending the episode early.
+Let $c^*$ be the smallest penalty at which the optimal policy of the penalised task loses more than a
+tolerated share of the original score (20\% in our experiments); it is computed by value iteration and
+bisection. Truncation keeps the score when
+\begin{equation}
+F>\log_2\frac{1}{m\,\alpha c^*},
+\label{eq:bracket}
+\end{equation}
+with $m=2$ for the mean shift and $m=1$ for the largest one.
+If no penalty changes the optimal policy, as in a shortest-path task where every step already costs,
+truncation is harmless at any word length and the dead zone decides instead. In a continuing task a
+uniform penalty shifts all values by $c/(1-\gamma)$ and leaves the greedy policy alone. The penalty is
+not uniform, however, if some action has increments that are exactly zero: that entry is never rounded,
+and truncation then favours it over every action with a noisy reward.
+
+\input{experiments}
+
+\section{Conclusion}
+\input{conclusion}
+
+\bibliography{refs}
+\bibliographystyle{icml2025}
+
+\input{statements}
+
+\end{document}

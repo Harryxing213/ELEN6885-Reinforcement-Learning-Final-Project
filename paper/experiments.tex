@@ -1,0 +1,125 @@
+\section{Experiments}\label{sec:exp}
+All results come from \texttt{fxtd}, the simulator written for this project. A value is a signed integer
+with $F$ fractional bits, $\alpha$ and $\gamma$ have 16 fractional bits, the products are exact and the
+increment is rounded once, as in \eqref{eq:fx}. A scalar reference and a vectorised engine agree bit for
+bit, the Gymnasium transition tables \citep{brockman2016} are reproduced exactly, and \numTests{} unit tests
+cover both. All cells of a sweep see the same random numbers. Each setting has 30 seeds, and $\pm$ is one
+standard error. Round-half-even behaved like round-half-up (``nearest'') and is left out of the figures.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_prediction.pdf}
+\vskip -0.08in
+\caption{TD(0) on random walks. (a) Largest word length at which all seeds are frozen; lines:
+\cref{prop:dead}, markers: measured. (b) Shift of the truncated table against float64 on the same paths.
+(c) RMS error at the best step size (5 states); open markers: edge of the step-size grid; dashed:
+\cref{cor:floor}.}
+\label{fig:pred}
+\vskip -0.1in
+\end{figure*}
+
+\subsection{Prediction: random walks}
+TD(0) evaluates the random policy on random walks with 5 and 19 states (reward 1 at the right end,
+$\gamma=1$, $V_0=0.5$), with step sizes from 0.4 down to 0.003125, $F=2$ to 14 and $400/\alpha$ episodes.
+
+\textbf{Dead zone.} A run counts as frozen if no entry changes during the last tenth of its episodes. In
+all 429 settings with deterministic rounding the frozen share of the 30 seeds is 0 or 1 exactly as
+\cref{prop:dead} predicts (\cref{fig:pred}a):
+one more bit for each halving of $\alpha$, two more bits for 19 states than for 5 under round-to-nearest,
+and no dependence on the number of states under truncation, because $\delta^+=1$. Stochastic rounding
+never froze.
+
+\textbf{Reward shift.} The truncated table lies below the floating-point table by
+$(\Delta/2\alpha)\bar N$ to within 0.6\% in the 34 settings where that shift is below 0.05, and to within
+7\% in the 53 settings where it is below 0.15 (\cref{fig:pred}b). Larger shifts fall short of the
+prediction, because the table then nears the dead zone and less than half of the band is used. The
+unbiased modes stay within 0.018 of the floating-point table. At $\alpha=0.1$ on the 5-state walk the RMS error is within 10\% of float64 from 6 bits
+with stochastic rounding, 7 with round-to-nearest and 12 with truncation.
+
+\textbf{Error floor.} For each word length, \cref{fig:pred}c shows the RMS error at the best step size.
+The fitted slopes are $-0.33$ for truncation and $-0.47$ for stochastic rounding (in $\log_2$ of the
+error per bit), against $-1/3$ and $-1/2$ from \cref{cor:floor}. Round-to-nearest has the smallest error
+up to 9 bits but follows no power law (fitted slope $-0.23$): its best step size is always the first one
+above the dead zone, where the table settles at a fixed distance from the solution (RMS 0.013 to 0.014
+from 7 to 10 bits).
+
+\textbf{Decaying step size.} When $\alpha$ is halved stage by stage on the 5-state walk, a fixed word
+length sets a floor: round-to-nearest freezes at the predicted stage (28 of 28 cases), stochastic
+rounding levels off (RMS 0.055 with 6 bits, 0.026 with 8), and truncation ends up nearly doubling its
+error per stage. One more bit per halving keeps stochastic rounding on the float64 curve (0.0109 against 0.0108
+after seven stages) but not round-to-nearest (0.024).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig_control.pdf}
+\vskip -0.08in
+\caption{Q-learning: score of the final greedy policy against the word length (30 seeds; bands: one
+standard error; $\alpha=0.1$, in (d) 0.001). Shaded: predicted threshold of truncation (orange) and
+predicted dead zone of round-to-nearest (blue). In (c) truncation and stochastic rounding coincide.}
+\label{fig:ctrl}
+\vskip -0.1in
+\end{figure*}
+
+\begin{table}[t]
+\caption{Smallest $F$ from which the mean score stays at or above 80\% of the float64 score, within one
+standard error (cliff walking: all seeds optimal). Predictions: truncation, \eqref{eq:bracket};
+nearest, the worst case $\Delta/(2\alpha)<c^*$, an upper bound.}
+\label{tab:thr}
+\centering\small
+\setlength{\tabcolsep}{3.8pt}
+\input{tab_thresholds}
+\vskip -0.1in
+\end{table}
+
+\subsection{Control: FrozenLake and cliff walking}
+Q-learning with $\varepsilon=0.1$ runs on FrozenLake $4{\times}4$ and $8{\times}8$ (slippery,
+$\gamma=0.95$) and on cliff walking ($\gamma=1$). The greedy policy of the final table is scored exactly
+by dynamic programming: the probability of reaching the goal within 100 (200) steps, and for cliff
+walking whether the policy is optimal. \cref{tab:thr} lists the thresholds.
+
+\textbf{FrozenLake.} On the $4{\times}4$ map the optimal policy of the penalised task first changes at a
+penalty of 0.0106 per step, and at $c^*=0.0116$ its success probability has fallen from 0.73 to 0.17. On the
+$8{\times}8$ map the first changes, from 0.0006, are immaterial, and the score falls below 80\% of the
+optimum at $c^*=0.0026$. With these values \eqref{eq:bracket} predicts 9 to 10 bits for $\alpha=0.1$ on
+the small map and 11 to 12 on the large one. The measured thresholds are 10 and 12
+(\cref{fig:ctrl}a,b): truncation needs the upper end of the bracket, and one bit more at $\alpha=0.2$.
+Below the threshold the learner is consistently wrong, not noisy. Round-to-nearest works from 5, 6 and 7 bits at $\alpha=0.2$, 0.1 and 0.05, again one bit per halving and
+four to five bits below truncation. Just above its threshold it scores higher than float64
+($0.717\pm0.008$ against $0.637\pm0.023$ at 7 bits on the small map, $0.783\pm0.016$ against
+$0.657\pm0.025$ at 8 bits on the large one). We have not tested an explanation; the dead zone may
+filter the fluctuations that flip the float64 learner's greedy policy between nearly tied actions.
+
+\textbf{Cliff walking.} Every step already costs 1, so no penalty changes the shortest path, and the
+theory says that truncation is harmless. It is: with truncation and with stochastic rounding all 30
+seeds learn the optimal path at every word length down to $F=0$, for both step sizes
+(\cref{fig:ctrl}c). Round-to-nearest fails completely while the step cost is inside the dead zone,
+$\alpha\cdot1<\Delta/2$: no seed finds the path at $F\le2$ for $\alpha=0.1$ or at $F=0$ for $\alpha=0.5$,
+and all seeds do from one bit more. The ranking of the rounding modes is the reverse of FrozenLake, and
+both rankings follow from the same two rules.
+
+\input{trading}
+
+\subsection{Can the word length be chosen from the training state?}\label{sec:select}
+A different idea is to learn the choice. We tested it with an actor--critic learner on FrozenLake
+$4{\times}4$ ($\gamma=1$, $\alpha=0.1$). A softmax actor is trained and then frozen; a float64 and a
+round-to-nearest critic then learn on the same path, for six word lengths from 4 to 16 bits and four
+sampling seeds. Every 200 episodes we record 12 statistics of
+the quantised critic and an oracle label: the smallest
+of six candidate word lengths with which 200 further episodes end within 0.01 RMSE of the float64 critic
+(\numCheckpoints{} checkpoints).
+
+
+The label is almost a function of one variable, the word length the table was learned with. A table
+learned with 4 bits is not rescued within 200 episodes by any word length (200 of 200 checkpoints), a
+table learned with 6 bits needs 8 (177 of 200), and a table learned with 8 or more can continue with 6
+(751 of 800). With whole sampling seeds held out, a lookup on that variable predicts 94.0\% of the
+labels. Logistic regression, a
+decision tree of depth 3 and a random forest on all 12 statistics reach 93.9\%, 93.8\% and 93.8\%, and
+the majority class 63.2\%. The classifiers recover the lookup and add nothing to it.
+
+The lookup is what the analysis expects. From scratch, 8 bits are needed, although the table can freeze
+strictly only up to 3: the dead band $\Delta/(2\alpha)$ has to fall below the typical TD error, 0.026
+here, which gives 7.6 bits. A converged table can be held with fewer bits, because re-quantising it
+costs only $\Delta/\sqrt{12}$ RMS, added in quadrature: 0.0002 at 6 bits against a tolerance of 0.01.
+Precision has hysteresis, and a selector should first use what is known: the step size and the phase of
+learning.

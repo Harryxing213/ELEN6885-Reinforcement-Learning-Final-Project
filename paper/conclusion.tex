@@ -1,0 +1,11 @@
+Rounding the value word of a TD learner perturbs the reward, amplified by $1/\alpha$. Three rules cover
+our experiments. First, bits are spent against the step size: each halving of $\alpha$ costs one bit.
+Second, the rounding mode should be chosen by the task. Truncation is a penalty on every step: it fails
+where ending an episode early or holding a riskless action is an option, and it is harmless on
+shortest-path tasks, where round-to-nearest fails instead. Stochastic rounding was never the worst mode
+and was the best by six bits when the rewards were small. Third, learning a table takes more bits than
+holding it.
+
+\textbf{Limitations.} We study tabular methods on small tasks, with one exploration rate and no overflow.
+The control thresholds are not guarantees, the advantage of round-to-nearest over float64 is unexplained,
+and the optimal trading policy is trivial.

@@ -1,0 +1,9 @@
+task,alpha,float64,penalty,bonus,truncation_predicted,truncation_measured,nearest_worst_case,nearest_measured,stochastic_measured,zero_table_moves_from
+FrozenLake 4x4,0.2,0.534,0.01159,0.04274,8-9,10,<= 8,5,6,
+FrozenLake 4x4,0.1,0.637,0.01159,0.04274,9-10,10,<= 9,6,6,
+FrozenLake 4x4,0.05,0.662,0.01159,0.04274,10-11,11,<= 10,7,7,
+FrozenLake 8x8,0.1,0.657,0.00264,0.05263,11-12,12,<= 11,<= 8,<= 8,
+Cliff walking,0.5,1.00,none,1.00000,any,0,<= 1,1,0,1
+Cliff walking,0.1,1.00,none,1.00000,any,0,<= 3,3,0,3
+Trading,0.004,9.3,0.00056,none,18-19,19,<= 18,18,13,12
+Trading,0.001,13.6,0.00056,none,20-21,21,<= 20,20,14,14

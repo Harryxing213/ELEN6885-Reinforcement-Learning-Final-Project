@@ -1,0 +1,518 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage[colorlinks=true,linkcolor=blue,urlcolor=blue]{hyperref}
+\usepackage[capitalize,noabbrev]{cleveref}
+
+\newtheorem{lemma}{Lemma}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\rnd}[1]{\left[#1\right]_{\Delta}}
+\newcommand{\M}{\mathcal{M}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\Vx}{V^{\circ}}
+\newcommand{\draftlabel}{Draft 1, December 15, 2026}   % set to {} for the final version
+\setlist{nosep}
+\renewcommand{\labelitemi}{$\bullet$}
+\input{supp/trading_facts}
+
+\title{Supplementary Material\\[4pt]
+\large How Many Bits Does TD Learning Need? Rounding as a Reward Perturbation in Fixed-Point
+Temporal-Difference Learning}
+\author{Yen Chung Lo \and Hanyang Xing}
+\date{\draftlabel}
+
+\begin{document}
+\maketitle
+
+\noindent This supplement has the proofs of the statements in Section~3 of the report
+(Section~\ref{sec:proofs}), the details of the experiments (Section~\ref{sec:details}) and the full tables
+behind Section~4 (Section~\ref{sec:tables}). The lemma, theorem, propositions and corollary carry the same
+numbers as in the report. \cref{thm:sandwich,prop:freeze,prop:control} are exact. \cref{prop:mean},
+\cref{cor:floor} and the control thresholds are mean-field statements and are marked as such. Every table in
+Section~\ref{sec:tables} is written by a script from the files in \texttt{results/}.
+
+\section{Setting}
+
+A finite MDP with discount $\gamma\in[0,1]$; terminal states have value $0$. In prediction a fixed policy $\pi$
+generates transitions $(S_t,R_{t+1},S_{t+1})$. The value table lives on the grid $\Delta\mathbb{Z}$ with
+$\Delta=2^{-F}$ ($F$ fractional bits; one LSB is $\Delta$). Fixed-point TD(0) with step size $\alpha\in(0,1]$ is
+\begin{equation}\label{eq:update}
+V_{t+1}(S_t)=V_t(S_t)+\rnd{\alpha\,\delta_t},\qquad
+\delta_t=R_{t+1}+\gamma V_t(S_{t+1})-V_t(S_t),
+\end{equation}
+all other entries unchanged. $\rnd{x}$ is $x$ rounded to a multiple of $\Delta$. The products with $\gamma$ and
+$\alpha$ are exact and the increment is rounded once, when it is written back; since $V_t$ is on the grid this is
+the same as rounding the new value. Overflow is excluded (the simulator counts saturations, and all reported
+runs have none). The rounding error of step $t$ is
+$e_t=\alpha\,\delta_t-\rnd{\alpha\,\delta_t}$.
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Mode & Range of $e_t$ & Mean of $e_t$ when the discarded bits are uniform\\
+\midrule
+Truncation (floor) & $[0,\Delta)$ & $\Delta/2$\\
+Round to nearest, half up (``nearest'') & $[-\Delta/2,\Delta/2)$ & $0$\\
+Round to nearest, half to even & $[-\Delta/2,\Delta/2]$ & $0$\\
+Stochastic rounding & $(-\Delta,\Delta)$ & $0$ exactly, for every input\\
+\bottomrule
+\end{tabular}
+\end{center}
+Stochastic rounding rounds up with probability equal to the discarded fraction. $\Vx_t$ denotes exact
+(infinite-precision) TD(0) run on the same transitions from the same $V_0$.
+$N_\gamma(s)=\E_\pi\big[\sum_{t<T}\gamma^t\mid S_0=s\big]$ is the expected discounted number of remaining
+steps; $N_\gamma\le 1/(1-\gamma)$, and for $\gamma=1$ it is the expected number of steps to termination.
+
+\section{Proofs}\label{sec:proofs}
+
+\subsection{The identity and the sandwich}
+
+\begin{lemma}[Reward perturbation]\label{lem:identity}
+Update~\eqref{eq:update} is the exact TD(0) update with the reward $R_{t+1}-e_t/\alpha$:
+\[
+V_{t+1}(S_t)=V_t(S_t)+\alpha\Big(\big(R_{t+1}-\tfrac{e_t}{\alpha}\big)+\gamma V_t(S_{t+1})-V_t(S_t)\Big).
+\]
+The same holds for Sarsa and Q-learning.
+\end{lemma}
+\begin{proof}
+Substitute $\rnd{\alpha\delta_t}=\alpha\delta_t-e_t$ in~\eqref{eq:update}. For Sarsa and Q-learning the TD
+error has a different target, and the same substitution applies.
+\end{proof}
+
+For a sequence $x=(x_t)$ let $\M_t[x]$ be the table that exact TD(0) produces on the same transitions when it
+starts from the zero table and receives $x_t$ in place of the reward:
+$\M_0[x]=0$ and $\M_{t+1}[x](S_t)=(1-\alpha)\,\M_t[x](S_t)+\alpha\big(x_t+\gamma\,\M_t[x](S_{t+1})\big)$,
+with value $0$ at terminal states. Write $M_t=\M_t[\mathbf 1]$ for the \emph{step-count table} (reward $1$ at
+every step); it is exact TD(0)'s own estimate of $N_\gamma$.
+
+\begin{theorem}[Pathwise sandwich]\label{thm:sandwich}
+On every sample path and for every $t$,
+\begin{equation}\label{eq:exact}
+V_t=\Vx_t-\tfrac{1}{\alpha}\,\M_t[e].
+\end{equation}
+If $e_{\mathrm{lo}}\le e_k\le e_{\mathrm{hi}}$ for all $k<t$, then for every state
+\begin{equation}\label{eq:sandwich}
+\Vx_t-\frac{e_{\mathrm{hi}}}{\alpha}\,M_t\;\le\;V_t\;\le\;\Vx_t-\frac{e_{\mathrm{lo}}}{\alpha}\,M_t ,
+\end{equation}
+and $0\le M_t\le 1/(1-\gamma)$ when $\gamma<1$.
+\end{theorem}
+\begin{proof}
+Let $D_t=V_t-\Vx_t$, so $D_0=0$. Subtracting the exact recursion from \cref{lem:identity} gives
+$D_{t+1}(S_t)=(1-\alpha)D_t(S_t)+\alpha\big(-e_t/\alpha+\gamma D_t(S_{t+1})\big)$, which is the recursion of
+$\M[-e/\alpha]$. The recursion is linear in the pair (table, input), so $D_t=-\M_t[e]/\alpha$.
+Next, $\M_{t+1}[x](S_t)$ combines $\M_t[x](S_t)$, $x_t$ and $\M_t[x](S_{t+1})$ with the non-negative
+coefficients $1-\alpha$, $\alpha$ and $\alpha\gamma$. By induction $x\le y$ implies $\M_t[x]\le\M_t[y]$.
+Hence $e_{\mathrm{lo}}M_t=\M_t[e_{\mathrm{lo}}\mathbf 1]\le\M_t[e]\le\M_t[e_{\mathrm{hi}}\mathbf 1]=e_{\mathrm{hi}}M_t$,
+and~\eqref{eq:sandwich} follows from~\eqref{eq:exact}. The bound on $M_t$ is the same induction:
+$(1-\alpha)c+\alpha(1+\gamma c)=c$ for $c=1/(1-\gamma)$.
+\end{proof}
+
+\noindent\textbf{By rounding mode.} For all $t$ and on every path:
+\begin{itemize}
+\item round to nearest: $|V_t-\Vx_t|\le\dfrac{\Delta}{2\alpha}M_t\le\dfrac{\Delta}{2\alpha(1-\gamma)}$;
+\item truncation: $\Vx_t-\dfrac{\Delta}{\alpha}M_t\le V_t\le\Vx_t$, so truncation never exceeds exact TD(0);
+\item stochastic rounding: $|V_t-\Vx_t|\le\dfrac{\Delta}{\alpha}M_t$, and in prediction $\E[V_t]=\E[\Vx_t]$
+for every $t$.
+\end{itemize}
+The bounds are~\eqref{eq:sandwich} with the ranges of the table in Section~1. For the last claim unroll the
+recursion: $\M_t[e]=\sum_{k<t}W_{t,k}\,e_k$, where the table $W_{t,k}$ depends only on the transitions
+$k,\dots,t-1$. In prediction the trajectory does not depend on the value table, hence not on the rounding
+coins, and $\E[e_k\mid\text{trajectory, earlier coins}]=0$. So $\E\,\M_t[e]=0$.
+
+\begin{remark}
+The scale of every bound is $\Delta/\alpha$ times the number of remaining steps: the $1/\alpha$ comes from
+\cref{lem:identity}, the factor $M_t\approx N_\gamma\le 1/(1-\gamma)$ from bootstrapping. A smaller step
+size makes every bound worse, the opposite of floating point.
+If the data path also rounded the product $\gamma V_t(S_{t+1})$, that error would enter $\delta_t$ directly and
+would \emph{not} be multiplied by $1/\alpha$; the rounding at the write-back dominates.
+\end{remark}
+
+\subsection{The dead zone}
+
+Call a table \emph{frozen} if no transition that $\pi$ can generate changes it.
+
+\begin{proposition}[Dead zone]\label{prop:freeze}
+For a deterministic rounding mode, $V$ is frozen if and only if $\rnd{\alpha\,\delta}=0$ for every transition
+$(s,r,s')$ in the support of $\pi$, that is
+\[
+-\frac{\Delta}{2\alpha}\le r+\gamma V(s')-V(s)<\frac{\Delta}{2\alpha}\ \ \text{(nearest)},\qquad
+0\le r+\gamma V(s')-V(s)<\frac{\Delta}{\alpha}\ \ \text{(truncation)}.
+\]
+Let $\delta^*=\min_V\max_{(s,r,s')}|r+\gamma V(s')-V(s)|$ and
+$\delta^+=\min_V\{\max_{(s,r,s')}(r+\gamma V(s')-V(s)):\text{every TD error}\ge 0\}$; both are linear
+programs. Then:
+\begin{enumerate}[label=(\roman*)]
+\item if $\Delta<2\alpha\,\delta^*$ (nearest) or $\Delta\le\alpha\,\delta^+$ (truncation) no frozen table
+exists. So round-to-nearest can freeze only if $F\le\log_2\!\big(1/(2\alpha\delta^*)\big)$ and truncation
+only if $F<\log_2\!\big(1/(\alpha\delta^+)\big)$;
+\item a frozen table satisfies $|T_\pi V-V|\le\Delta/(2\alpha)$ and therefore
+$|V-v_\pi|\le\frac{\Delta}{2\alpha}N_\gamma$ (nearest); with truncation $0\le T_\pi V-V<\Delta/\alpha$ and
+$v_\pi-\frac{\Delta}{\alpha}N_\gamma<V\le v_\pi$;
+\item stochastic rounding has no frozen table unless every TD error is exactly $0$.
+\end{enumerate}
+\end{proposition}
+\begin{proof}
+The first statement is the definition of the two rounding rules. (i) A frozen table has
+$\max|\delta|\le\Delta/(2\alpha)$, hence $\delta^*\le\Delta/(2\alpha)$; for truncation every TD error is
+$\ge 0$ and $<\Delta/\alpha$, hence $\delta^+<\Delta/\alpha$. (ii) Averaging the sample TD errors over the
+next state gives the bound on the Bellman residual $b=T_\pi V-V$, and
+$V-v_\pi=-(I-\gamma P_\pi)^{-1}b$ with $(I-\gamma P_\pi)^{-1}\mathbf 1=N_\gamma$. (iii) Stochastic rounding
+changes the table with positive probability whenever $\alpha\delta\ne 0$.
+\end{proof}
+
+\noindent\textbf{Random walks.} For the walk with $n$ non-terminal states, reward $1$ at the right end and
+$\gamma=1$, the rise from $0$ to $1$ is split over $n+1$ edges, so $\delta^*=1/(n+1)$. A table with only
+non-negative TD errors must be flat (no interior value may exceed either neighbour) and at or below $0$ (the
+step into the left end), and the step into the right end then has a TD error of at least $1$, so
+$\delta^+=1$ for every $n$. Each halving of $\alpha$
+costs one bit under either mode.
+
+\begin{remark}[Two regimes]
+\emph{Deterministic transitions} have $\delta^*=0$, so no word length rules a stall out. On an episodic chain
+round-to-nearest always ends frozen: every change moves a value closer to its target, and the targets stop
+moving from the terminal end backwards. The error can reach $\frac{\Delta}{2\alpha}N_\gamma$, the edge of the
+band of \cref{thm:sandwich}. \emph{Stochastic transitions} spread the TD errors; once the spread exceeds the
+dead zone the environment's own noise acts as dither. Truncation below the LSB ($\alpha|\delta|<\Delta$)
+discards every positive TD error and turns every negative one into a full $-\Delta$. The table sinks until
+$V(s)\le r+\gamma V(s')$ on every supported transition: it learns the worst outcome, not the mean.
+\end{remark}
+
+\begin{remark}[A table that never starts]\label{rem:zero}
+The same arithmetic applies to the initial table. Under round-to-nearest an entry that is $0$, with successor
+values $0$, is left unchanged by a reward $r$ if $-\Delta/2\le\alpha r<\Delta/2$. \emph{Cliff walking:} the
+cliff penalty of $-100$ always registers, but every state has a safe action, and a safe action sees only the
+step reward $-1$ and successor values whose maximum is still $0$. By induction all safe entries stay at $0$
+as long as $\alpha\le\Delta/2$: the learner avoids the cliff and learns nothing about the goal. With
+$\alpha=0.1$ this is $F\le2$, with $\alpha=0.5$ it is $F=0$. \emph{Trading:} no reward moves the zero table
+while $\alpha\max|r|<\Delta/2$, which gives $F\le13$ for $\alpha=0.001$ and $F\le11$ for $\alpha=0.004$.
+\end{remark}
+
+\subsection{Truncation is a reward shift}
+
+\begin{proposition}[Reward shift, mean-field]\label{prop:mean}
+Suppose that in steady state the rounding error has mean $\bar e(s)$ given $S_t=s$ and is otherwise
+uncorrelated with the path. Then the mean deviation $d=\lim\E[V_t-\Vx_t]$ solves
+$d=-\bar e/\alpha+\gamma P_\pi d$, i.e.\ $d=-\frac1\alpha(I-\gamma P_\pi)^{-1}\bar e$. For a constant
+$\bar e$,
+\begin{equation}\label{eq:bias}
+d(s)=-\frac{\bar e}{\alpha}\,N_\gamma(s):
+\end{equation}
+fixed-point TD(0) evaluates $\pi$ in the MDP whose rewards are all shifted by $-\bar e/\alpha$.
+\end{proposition}
+\noindent This follows from~\eqref{eq:exact} by taking expectations; if $e_t\equiv\bar e$ exactly
+then $V_t=\Vx_t-(\bar e/\alpha)M_t$ on every path. The mean error for the cases we use:
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+Case & $\bar e$ & Equivalent reward shift $-\bar e/\alpha$\\
+\midrule
+Truncation, discarded bits uniform & $\Delta/2$ & $-\Delta/(2\alpha)$\\
+Truncation, $\alpha=2^{-k}$, $\gamma=1$ & $(\Delta/2)(1-\alpha)$ & $-\Delta(1-\alpha)/(2\alpha)$\\
+Nearest, half up, $\alpha=2^{-k}$, $\gamma=1$ & $-\Delta\alpha/2$ & $+\Delta/2$, independent of $\alpha$\\
+Nearest, half to even; stochastic & $0$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{center}
+With $\gamma=1$ and rewards on the grid the TD error is a multiple of $\Delta$, so for $\alpha=2^{-k}$ the
+discarded part of $\alpha\delta$ takes the $2^k$ values $j\Delta/2^k$. Their mean is
+$(\Delta/2)(1-2^{-k})$. One value in $2^k$ is an exact tie, and ``half up'' rounds every tie upward, which
+gives the third row. The same happens with a decimal step size such as $\alpha=1/10$ stored as a double. It
+does not happen with the step sizes of our sweeps, which are quantized to 16 fractional bits
+(for example $0.1\to6554/65536$); this is why round-half-up and round-half-even agree in the report.
+Table~\ref{tab:tie} checks rows two and three.
+
+\medskip\noindent\textbf{Testable form.} With truncation and $\alpha\,|\delta|$ spread over several LSBs,
+$\E[V(s)]-\E[\Vx(s)]=-\frac{\Delta}{2\alpha}N_\gamma(s)$. Normalised:
+$\rho=-\alpha(V-\Vx)/(\Delta M)$ lies in $[0,1)$ on every path (\cref{thm:sandwich}) and equals $1/2$ in the
+mean. When the shift approaches the size of the values themselves the table nears the dead zone, the
+discarded bits are no longer spread out and $\rho$ falls below $1/2$.
+
+\subsection{The error floor}
+
+\begin{corollary}[Error floor, scaling; mean-field]\label{cor:floor}
+Let the mean-square error of exact TD(0) be $\kappa\alpha$. With stochastic rounding the best step size for a
+given $\Delta$ is proportional to $\Delta$, and the best error to $\Delta^{1/2}$. With truncation the best step
+size is proportional to $\Delta^{2/3}$ and the best error to $\Delta^{1/3}$.
+\end{corollary}
+\begin{proof}[Derivation]
+For a small constant step size the stationary error of exact TD(0) is sampling noise with mean square
+$\kappa\alpha$, where $\kappa$ depends on the variance of the rewards and transitions.
+
+\emph{Stochastic rounding.} By~\eqref{eq:exact} the deviation from exact TD(0) is $-\M_t[e]/\alpha$: exact
+TD(0) fed with the inputs $-e_t/\alpha$. These inputs have conditional mean zero and conditional variance
+$\Delta^2\varphi_t(1-\varphi_t)/\alpha^2$, with $\varphi_t$ the discarded fraction, on average
+$\Delta^2/(6\alpha^2)$ when the fractions are spread out. Exact TD(0) averages about $1/\alpha$ recent inputs,
+so an input of variance $\sigma^2$ per step leaves a stationary variance $\kappa'\alpha\sigma^2$ in the table.
+The rounding coins are independent of the path, so the two errors add:
+\[
+\mathrm{MSE}(\alpha)\approx\kappa\alpha+\frac{\kappa'\Delta^2}{6\alpha},\qquad
+\alpha^*=\Delta\sqrt{\kappa'/(6\kappa)},\qquad \mathrm{MSE}(\alpha^*)=2\Delta\sqrt{\kappa\kappa'/6}.
+\]
+\emph{Truncation.} The dominant term is the squared bias of \cref{prop:mean}; the fluctuation of the rounding
+error is of the order above and smaller. With $\bar N$ the root-mean-square of $N_\gamma$ over the states,
+\[
+\mathrm{MSE}(\alpha)\approx\kappa\alpha+\Big(\frac{\Delta\bar N}{2\alpha}\Big)^{2},\qquad
+\alpha^*=\Big(\frac{\Delta^2\bar N^2}{2\kappa}\Big)^{1/3},\qquad \mathrm{MSE}(\alpha^*)=\tfrac32\,\kappa\,\alpha^*\propto\Delta^{2/3}.
+\]
+With $\Delta=2^{-F}$ the root-mean-square error falls like $2^{-F/2}$ and $2^{-F/3}$.
+\end{proof}
+\noindent For truncation $\alpha^*/\Delta$ grows as $\Delta\to0$, so the assumption of spread-out discarded
+bits becomes better with more bits. For stochastic rounding $\alpha^*/\Delta$ is constant. Round-to-nearest is
+not covered: at a step size of a few $\Delta$ its increments are a few LSBs, its rounding errors are a
+deterministic function of the table, and they are neither independent nor zero-mean. In the experiment its
+best step size is always the first one above the dead zone (Table~\ref{tab:floor}).
+
+\subsection{Control}
+
+\begin{proposition}[Control]\label{prop:control}
+Fix the sequence of transitions $(S_t,A_t,R_{t+1},S_{t+1})$ that the fixed-point learner experiences, and let
+$Q^{(c)}_t$ be exact Q-learning on that sequence with rewards $R+c$ and the same $Q_0$. If
+$e_{\mathrm{lo}}\le e_t\le e_{\mathrm{hi}}$ then
+$Q^{(-e_{\mathrm{hi}}/\alpha)}_t\le Q_t\le Q^{(-e_{\mathrm{lo}}/\alpha)}_t$ for all $t$.
+\end{proposition}
+\begin{proof}
+By \cref{lem:identity} the fixed-point learner is exact Q-learning with rewards $R_{t+1}-e_t/\alpha$.
+Induction on $t$: the Q-learning update is non-decreasing in the table (the max is monotone, and the
+coefficients $1-\alpha$, $\alpha\gamma$ are non-negative) and in the reward.
+\end{proof}
+\noindent Exact Q-learning with rewards $r+c$ targets $Q^*_c$, the optimal action values of the shifted MDP,
+and $Q^*_c(s,a)=\max_\pi\big[Q^\pi(s,a)+c\,N^\pi_\gamma(s,a)\big]$ is convex and non-decreasing in $c$ with
+slope at most $1/(1-\gamma)$.
+
+\medskip\noindent\textbf{Mean model and the threshold for truncation (mean-field).}
+$Q\approx Q^*_{-\bar e/\alpha}$: truncation is a penalty of $c=\Delta/(2\alpha)$ per step. In an episodic task
+a per-step penalty favours ending the episode early; a constant shift is not a potential-based shaping.
+Let $c^*$ be the smallest penalty at which the optimal policy of the penalised task scores less than 80\% of
+the optimal score of the original task. It is found by exact dynamic programming: value iteration for each
+penalty on a grid, and the exact score of the resulting greedy policy. Truncation keeps the score when
+$\Delta/(2\alpha)<c^*$ in the mean model and when $\Delta/\alpha<c^*$ for the largest possible shift:
+\begin{equation}\label{eq:bracket}
+F>\log_2\frac{1}{m\,\alpha c^*},\qquad m=2\ \text{(mean shift)}\ \ \text{to}\ \ m=1\ \text{(largest shift)}.
+\end{equation}
+The first penalty that changes the optimal policy at all can be much smaller than $c^*$ and is the wrong
+threshold for the score: on FrozenLake $8{\times}8$ the policy first changes at a penalty of $0.0006$ with no
+visible effect on the score, and the score falls below 80\% at $0.0026$ (Table~\ref{tab:thr}).
+
+\medskip\noindent\textbf{Worst case for round-to-nearest (heuristic).} With $|e_t|\le\Delta/2$,
+\cref{prop:control} places $Q_t$ between exact Q-learning with rewards $r-\Delta/(2\alpha)$ and with rewards
+$r+\Delta/(2\alpha)$. If both the penalty and the bonus of that size leave the score of the optimal policy
+intact, that is $\Delta/(2\alpha)<\min(c^*,b^*)$ with $b^*$ the smallest harmful bonus, the two bounding
+learners target policies that score well. This does not prove that the learner between them does, so the
+resulting word length, $F>\log_2\!\big(1/(2\alpha\min(c^*,b^*))\big)$, is a heuristic upper bound on the
+threshold. It is loose on FrozenLake and exact on cliff walking and on the trading task
+(Table~\ref{tab:thr}).
+
+\begin{remark}[A penalty that is not uniform]\label{rem:exempt}
+In a continuing task a uniform penalty shifts all values by $c/(1-\gamma)$ and leaves the greedy policy
+alone. The penalty of truncation is not uniform when an entry has increments that are exactly zero. In the
+trading task let $s$ be a state with a flat position. If $Q(s',\textsc{flat})=0$ and
+$Q(s',\textsc{long})\le0$ for every flat state $s'$, then staying flat in $s$ has reward $0$, a successor
+value of $0$ and a TD error of exactly $0$: the entry is not rounded and does not move. Every other entry
+has a noisy TD error and pays $\Delta/(2\alpha)$ per update in the mean. The configuration persists as long
+as the penalised value of taking a position stays negative. We therefore compute $c^*$ for the trading task
+with the penalty on every step except staying flat; the penalised task loses 20\% of its return at
+$c^*=5.6$ basis points, close to the mean daily return.
+\end{remark}
+
+\section{Experimental details}\label{sec:details}
+
+\textbf{Simulator.} The library \texttt{fxtd} stores a value as a signed two's-complement integer with $F$
+fractional bits and enough integer bits for the task (3 for FrozenLake, 9 for cliff walking, 6 for trading);
+saturations are counted and are zero in every reported run. The step size and the discount are quantized to
+16 fractional bits. The two products of the update are exact integer products and the increment is rounded
+once. A scalar reference implementation on Python integers and a vectorised NumPy engine produce identical
+tables bit for bit, and both agree with an independent ``compute in floating point, then round'' model; these
+checks, the transition tables against Gymnasium, hand-computed cases and the two exact statements above are
+among the 107 unit tests. Each seed has one random stream that all word lengths and rounding modes share, so
+in prediction a fixed-point table is compared with the floating-point table of the same path.
+
+\textbf{Prediction (Section 4.1).} Random walks with 5 and 19 non-terminal states, reward 1 at the right
+end, $\gamma=1$, uniform policy, start in the middle, $V_0=0.5$. Step sizes $0.4/2^k$, $k=0,\dots,7$, for 5
+states and $0.2$, $0.1$, $0.05$ for 19 states; $F=2,\dots,14$; $400/\alpha$ episodes; 30 seeds. Tables are
+averaged over the last tenth of the episodes for the comparison with floating point and for the ``within
+10\%'' thresholds; the error floor uses the final table. A run is frozen if no entry changes during the last
+tenth of its episodes. The decaying-step-size experiment halves $\alpha$ from $0.2$ to $0.003125$ in seven
+stages of $400/\alpha$ episodes; every stage continues from the tables of the previous one with fresh random
+numbers.
+
+\textbf{Control (Sections 4.2 and 4.3).} Q-learning, $\varepsilon$-greedy with $\varepsilon=0.1$, $Q_0=0$,
+ties between equal action values broken at random (the FrozenLake $4{\times}4$ and cliff-walking sweeps were
+also run with first-index ties; the report uses random ties).
+\begin{center}\small
+\begin{tabular}{lllrrl}
+\toprule
+Task & $\gamma$ & Episode starts in & Step cap & Episodes$^{a}$ & Exact score of the greedy policy\\
+\midrule
+FrozenLake $4{\times}4$ & 0.95 & a random live state & 100 & 20{,}000 & P(goal from the start within 100 steps)\\
+FrozenLake $8{\times}8$ & 0.95 & a random live state & 200 & 30{,}000 & P(goal from the start within 200 steps)\\
+Cliff walking & 1 & the start cell & 200 & 5{,}000 & optimal policy or not\\
+Trading & 0.99 & a random state & 250 & 80 & return in \% per year\\
+\bottomrule
+\multicolumn{6}{l}{\footnotesize $^{a}$ at $\alpha=0.1$; scaled with $1/\alpha$.}
+\end{tabular}
+\end{center}
+A measured threshold is the smallest $F$ from which the mean
+score stays at or above 80\% of the floating-point score, where a score counts as reaching the level if it
+does so within one standard error; for cliff walking it is the smallest $F$ from which all 30 seeds learn the
+optimal policy.
+
+\textbf{Trading task.} Daily adjusted closing prices of 21 US stocks from 2012 to 2025 (AAPL, AMZN, BAC,
+CAT, CVX, DUK, GE, GOOGL, HD, JNJ, JPM, KO, MCD, META, MSFT, NEE, PFE, PG, UNH, WMT, XOM; downloaded from
+Yahoo Finance). The market state at the close of a day has two parts: the trend, which is the 5-day log
+return divided by the 20-day volatility (below $-0.5$, between, above $0.5$), and the volatility regime,
+which is the 20-day volatility against its median over the previous 250 days. The first 270 days of each
+stock only warm up these indicators, which leaves 68{,}134 stock-days from 2013 on. For each of the six
+market states the next market state and the next day's log return are drawn from their empirical joint
+distribution, with the returns grouped into 20 quantile bins that are represented by their means
+(Table~\ref{tab:model}). The agent is flat or long and chooses its position for the next day; the reward is
+the return if long, minus 10 basis points when the position changes. Rewards are real numbers and are rounded
+to the grid of the value word. In this model the optimal policy is to stay long (\trOpt\% per year); staying
+flat earns \trFlat\% from a random start, the random policy \trRandom\%, and the smallest action gap is
+\trGap{} basis points. The task is a test of the arithmetic on small, noisy rewards. It is not a trading
+strategy and no claim about returns is made.
+
+\textbf{Precision selection (Section 4.4).} A softmax actor--critic on Gymnasium's FrozenLake $4{\times}4$
+(slippery), $\gamma=1$, both step sizes $0.1$. The actor is trained for 10{,}000 episodes with a
+floating-point critic and then frozen. A floating-point critic and a critic rounded to the nearest grid point
+after every update (floating-point emulation, half to even) then learn on the same path for 10{,}000
+episodes, for $F\in\{4,6,8,10,12,16\}$ and four sampling seeds. Every 200 episodes the 12 statistics of the
+last window and the state of the run are stored. The oracle label of a checkpoint is the smallest candidate
+word length in $\{4,6,8,10,12,16\}$ with which 200 further episodes end with a mean extra RMSE of at most
+$0.01$ over the floating-point critic (three trial seeds, last 50 episodes). Selectors are compared by
+leave-one-sampling-seed-out cross-validation.
+
+\section{Additional results}\label{sec:tables}
+
+\begin{table}[H]\centering\small
+\caption{Largest word length at which all 30 seeds are frozen. ``--'': none within $F=2,\dots,14$.}
+\label{tab:frozen}
+\input{supp/frozen}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Smallest $F$ from which the RMS error stays within 10\% of the floating-point value.}
+\input{supp/within10}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Error floor on the 5-state walk: RMS error of the final table at the best step size of the grid,
+and that step size. $^\dagger$: the best step size is the smallest or largest of the grid. Last row:
+least-squares slope of $\log_2$ of the error against $F$ over the rows without $^\dagger$.}
+\label{tab:floor}
+\input{supp/floor}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Decaying step size on the 5-state walk: RMS error of the tables at the end of each stage, by step
+size. $^{*}$: no table changed during the stage in any seed.}
+\input{supp/schedule}
+\end{table}
+
+\begin{table}[H]\centering\footnotesize
+\caption{Thresholds in control with the penalties behind the predictions. $c^*$: smallest per-step penalty
+at which the optimal policy of the penalised task scores below 80\% of the optimum. $b^*$: the same for a
+per-step bonus. ``Zero table moves'': first $F$ at which the relevant reward moves an all-zero table under
+round-to-nearest (\cref{rem:zero}). float64: the score (cliff walking: share of seeds with the optimal
+policy; trading: \% per year).}
+\label{tab:thr}
+\resizebox{\textwidth}{!}{\input{supp/thresholds}}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{FrozenLake $4{\times}4$, $\alpha=0.1$: probability of reaching the goal within 100 steps, mean and
+standard error over 30 seeds. The optimal policy scores 0.730.}
+\input{supp/scores_lake4_01}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{FrozenLake $8{\times}8$, $\alpha=0.1$: probability of reaching the goal within 200 steps. The
+policy that is optimal for $\gamma=0.95$ scores 0.739.}
+\input{supp/scores_lake8_01}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Cliff walking: share of the 30 seeds whose greedy policy is optimal.}
+\input{supp/scores_cliff}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{The six market states of the trading model.}
+\label{tab:model}
+\input{supp/trading_model}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Trading, $\alpha=0.001$: return of the greedy policy in \% per year.}
+\input{supp/scores_trading_0001}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Trading, $\alpha=0.004$: return of the greedy policy in \% per year.}
+\input{supp/scores_trading_0004}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Precision selection: oracle labels and the mean extra RMSE over 200 further episodes, by the word
+length the table was learned with (200 checkpoints per row).}
+\input{supp/selection_labels}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Precision selection: accuracy of the selectors, leave one sampling seed out.}
+\input{supp/selection_accuracy}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Actor--critic runs from scratch: RMSE of the critic over the last 1{,}000 episodes (mean of four
+sampling seeds) and the share of updates that round to zero in the second half of training.}
+\input{supp/selection_scratch}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Tie bias with power-of-two step sizes (5-state walk, $F=10$, 30 seeds): mean deviation from the
+floating-point table. Source: \texttt{results/tie\_bias\_check.md} (November 22).}
+\label{tab:tie}
+\begin{tabular}{llrr}
+\toprule
+$\alpha$ & Mode & Measured deviation & Predicted\\
+\midrule
+$1/8$ & truncation & $-0.02288\pm0.00008$ & $-0.02287$\\
+$1/8$ & nearest, half up & $+0.00329\pm0.00003$ & $+0.00327$\\
+$1/8$ & nearest, half to even & $+0.00003\pm0.00002$ & $0$\\
+$1/16$ & truncation & $-0.05002\pm0.00019$ & $-0.04998$\\
+$1/16$ & nearest, half up & $+0.00329\pm0.00005$ & $+0.00333$\\
+$1/16$ & nearest, half to even & $+0.00004\pm0.00004$ & $0$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{What is not explained}
+
+Round-to-nearest scores above floating point just above its threshold on both FrozenLake maps
+(Section~4.2 of the report). What we know from the $4{\times}4$ map (\texttt{results/action\_gaps.md}): at 7
+and 8 bits its mean rounding error is negative, which by \cref{lem:identity} is a small bonus per step; the
+learned tables pick the optimal action at the start state in all 30 seeds (floating point: 27), and at one
+state they pick an action that is optimal under a small bonus and reaches the goal slightly more often. A
+uniform bonus of the measured size does not account for the size of the learned action gaps, so the rounding
+error must depend on the state--action pair. The explanation offered in the report, that the dead zone
+filters the small fluctuations of nearly tied action values, has not been tested.
+
+\section{Reproducing the results}
+
+All commands are in the \texttt{README} of the repository. Each experiment is one script in
+\texttt{experiments/} that writes CSV files and a Markdown summary to \texttt{results/}; the figures and
+tables of the report and of this supplement are written from those files by
+\texttt{make\_figures.py}, \texttt{control\_thresholds.py} and \texttt{make\_supplement\_tables.py}. The
+script \texttt{check\_report\_numbers.py} recomputes every number quoted in the report from the result files
+and writes the check sheet \texttt{docs/number\_check.md}.
+
+\end{document}

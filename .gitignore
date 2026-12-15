@@ -1,0 +1,22 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# LaTeX build files (paper/main.pdf is kept)
+*.aux
+*.log
+*.out
+*.blg
+*.bbl
+*.synctex.gz
+
+# trial runs of the sweeps
+results/*_quick*
+results/*_smoke*

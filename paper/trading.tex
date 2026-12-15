@@ -1,0 +1,31 @@
+\subsection{A trading task: small, noisy rewards}\label{sec:trading}
+The tasks above have rewards of 0, 1 and 100. The fourth has rewards of a few basis points
+(1 bp $=10^{-4}$) with a standard deviation of 130 to 230 bp. From daily closing prices of 21 large US
+stocks (2013 to 2025, 68,134 stock-days) we estimate a continuing MDP with 12 states: six market states
+(5-day trend and volatility regime) times the position, flat or long. The action
+is the position for the next day. The reward is the next day's log return if long, minus 10 bp when the
+position changes, and the next market state and the return are drawn from their empirical joint
+distribution. The mean daily return is positive in every market state (3.8 to 7.6 bp), so the optimal
+policy stays long and earns 14.0\% per year. The task tests the arithmetic; it is not a trading
+strategy.
+
+Q-learning runs with $\gamma=0.99$, $\varepsilon=0.1$ and $\alpha=0.001$ for $2\cdot10^6$ steps; the score
+is the exact return of the greedy policy, which is 13.6$\,\pm\,$0.2\% for float64 (\cref{fig:ctrl}d).
+
+\textbf{Truncation} never takes a position up to 19 fractional bits: its score is $-0.13\%$ in all 30
+seeds, with no variance. Staying flat has reward zero, so its increment is exactly zero and that entry
+is never rounded, while every other entry pays $\Delta/(2\alpha)$ per step. With the penalty on every
+step except staying flat, the penalised task loses 20\% of its return at $c^*=5.6$ bp, close to the mean
+daily return. \eqref{eq:bracket} then gives 20 to 21 bits; the measured threshold is 21. Truncation
+taxes every action whose reward is noisy.
+
+\textbf{Round-to-nearest} leaves the table at zero up to 13 bits, and it first moves at 14, where the
+largest return times $\alpha$ reaches $\Delta/2$, as predicted. Between 14 and 19 bits it is erratic:
+optimal in all seeds at 15 bits, and 30\% below float64 at 19. The returns are too small against the
+grid for the rounding errors to average out. It is reliable from 20 bits, the word length at which its
+worst-case reward error $\Delta/(2\alpha)$ falls below $c^*$ (\cref{tab:thr}).
+
+\textbf{Stochastic rounding} reaches 80\% of float64 at 14 bits and matches it from 16, six to seven
+bits fewer than the deterministic modes; about 12 bits would store the table, whose smallest action gap
+is 3.7 bp. At $\alpha=0.004$ the deterministic thresholds are two bits lower, as $1/\alpha$ predicts
+(\cref{tab:thr}), although the float64 learner itself then reaches only 9.3$\,\pm\,$0.7\%.
