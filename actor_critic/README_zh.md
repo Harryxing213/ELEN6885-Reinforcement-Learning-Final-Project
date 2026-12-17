@@ -2,9 +2,11 @@
 
 更新日期：2026 年 12 月 9 日。
 
+> **2026 年 12 月 15 日更新：** 本文后续内容记录的是当时的实验状态。当前 1,200 个检查点的离线标签已完成，保存在 `actor_critic/labels_complete/`；离线精度选择对照见 `results/precision_selection.md`。在线精度切换和独立泛化测试仍未完成。旧课程作业及一次性历史扫描已移出当前项目并保留备份。
+
 本项目研究表格强化学习中的价值量化：减少价值函数的小数位数后，TD(0) 的学习误差如何变化？能否根据训练状态，选择满足误差容限的较低精度？
 
-实验从简单随机游走环境开始，已迁移到 FrozenLake。目前完成了 Actor–Critic、浮点与量化 Critic 对照、当前策略真值计算，以及 FrozenLake 的多精度、多采样种子数据采集。离线标签程序已实现，正式标签任务在本次文档核对时仍在运行；ML 精度选择模型尚未训练。
+实验从简单随机游走环境开始，已迁移到 FrozenLake。目前完成了 Actor–Critic、浮点与量化 Critic 对照、当前策略真值计算、多精度数据采集、离线标签生成和精度选择对照。
 
 ## 当前进度
 
@@ -17,15 +19,15 @@
 | 先训练 Actor、再冻结策略采集数据 | 已实现 |
 | 每窗口采集 12 个特征并保存检查点 | 已实现 |
 | FrozenLake 6 种精度 × 4 个采样种子 | 已完成采集，共 1,200 个 collect 检查点 |
-| 从检查点试验候选精度、生成参考标签 | 程序已实现，正式任务进行中 |
-| ML 精度预测、在线切换与独立测试 | 待开展 |
-| 可学习量化尺度、随机舍入、误差反馈 | 已讨论，尚未实现 |
+| 从检查点试验候选精度、生成参考标签 | 已完成 1,200 个检查点 |
+| ML 精度预测、在线切换与独立测试 | 离线预测对照已完成；在线切换与独立测试待开展 |
+| 可学习量化尺度、随机舍入、误差反馈 | 本 Actor–Critic 分支尚未实现；`fxtd/` 另有随机舍入 |
 
 ## 目录结构
 
 ~~~text
-ELEN6885/
-├── README.md
+actor_critic/
+├── README_zh.md
 ├── Environment/
 │   ├── __init__.py
 │   └── simple_line_environment.py       # 简单随机游走环境
@@ -34,19 +36,11 @@ ELEN6885/
 │   ├── TD0.py                          # 简单环境 Actor–Critic 与量化对照
 │   ├── FrozenLake_Experiment.py         # Actor 训练、冻结策略和特征采集
 │   ├── generate_labels.py              # 独立离线标签生成程序
-│   └── results/
-│       ├── feature_collection/         # 正式采集数据及检查点
-│       ├── labeled_data/               # 正式标签输出
-│       └── labeling_validation_2026-12-09/  # 小规模程序验证数据
-└── FrozenLake/
-    ├── README.md                       # 原课程实验说明
-    ├── main.py                         # 原课程实验入口
-    ├── FrozenLake.ipynb
-    ├── RLalgs/                         # PI、VI、Q-learning、SARSA 等
-    └── docs/images/
+│   └── results.zip                     # 采集数据及检查点
+└── labels_complete/                    # 完整离线标签
 ~~~
 
-当前研究入口位于 Experiment/。FrozenLake/ 保留原课程代码，PI/VI 不是当前 Actor–Critic 的训练步骤。小规模验证数据应与正式训练数据分开。
+当前研究入口位于 `actor_critic/Experiment/`。FrozenLake 环境由 Gymnasium 提供。小规模验证数据应与正式训练数据分开。
 
 ## 环境安装与运行
 
@@ -58,20 +52,20 @@ conda activate rl-quantization
 python -m pip install "numpy==2.3.5" "matplotlib==3.11.2" "gymnasium==1.4.0" "networkx==3.4.2" "tqdm==4.67.1"
 ~~~
 
-在包含 Environment/、Experiment/ 和 FrozenLake/ 的项目根目录执行：
+在包含 `actor_critic/` 的项目根目录执行（以下是 macOS / Linux 命令）：
 
 ~~~bash
 # 简单环境演示
-python -m Environment.simple_line_environment
+PYTHONPATH=actor_critic python -m Environment.simple_line_environment
 
 # 简单环境 Actor–Critic 与量化对照
-python -m Experiment.TD0
+PYTHONPATH=actor_critic python -m Experiment.TD0
 
 # FrozenLake：先训练一次 Actor，再执行全部 24 组采集
-python -m Experiment.FrozenLake_Experiment
+PYTHONPATH=actor_critic python -m Experiment.FrozenLake_Experiment
 
 # 查看标签程序的命令行参数
-python -m Experiment.generate_labels --help
+python -m actor_critic.Experiment.generate_labels --help
 ~~~
 
 采集脚本的回合数、学习率和窗口大小在 main() 中设置；精度列表由 FRAC_BITS 设置，采样种子在脚本末尾设置。每次执行会创建新的 run 目录。当前 FrozenLake 的 PLOT_RMSE=False，保存数值结果但不自动导出图片；简单环境默认显示 RMSE 图。
@@ -266,17 +260,19 @@ $$
 
 ### 运行方法
 
+已有的 1,200 个标签可直接在 `actor_critic/labels_complete/` 查看。若需要重新生成，先将采集检查点从 `actor_critic/Experiment/results.zip` 解压到 `actor_critic/Experiment/`，使 `actor_critic/Experiment/results/feature_collection/` 存在，再在项目根目录执行：
+
 ~~~bash
 # 小规模检查：仅处理前 3 个检查点
-python -m Experiment.generate_labels --max-checkpoints 3
+python -m actor_critic.Experiment.generate_labels --max-checkpoints 3
 
 # 全量生成，默认跳过 warmup
-python -m Experiment.generate_labels
+python -m actor_critic.Experiment.generate_labels
 
 # 自定义设置，写入一个尚不存在的新目录
-python -m Experiment.generate_labels \
-  --data-root Experiment/results/feature_collection \
-  --output Experiment/results/labeled_data/custom_labels \
+python -m actor_critic.Experiment.generate_labels \
+  --data-root actor_critic/Experiment/results/feature_collection \
+  --output actor_critic/Experiment/results/labeled_data/custom_labels \
   --bits 4 6 8 10 12 16 \
   --trial-seeds 9001 9002 9003 \
   --trial-episodes 200 \
@@ -284,9 +280,9 @@ python -m Experiment.generate_labels \
   --tolerance 0.01
 ~~~
 
-默认结果保存到 Experiment/results/labeled_data/labels_<随机ID>/。指定的输出目录必须尚不存在。脚本逐检查点写出结果，但当前没有自动断点续跑选项。
+默认结果保存到 `actor_critic/Experiment/results/labeled_data/labels_<随机ID>/`。指定的输出目录必须尚不存在。脚本逐检查点写出结果，但当前没有自动断点续跑选项。
 
-全量默认任务包含 1,200 × 3 × 200 = **720,000 个额外环境回合**，每次转移同时更新 6 个量化分支。正式任务正在运行时，无需为生成相同标签重复启动另一份任务。
+全量默认任务包含 1,200 × 3 × 200 = **720,000 个额外环境回合**，每次转移同时更新 6 个量化分支。已有完整标签，无需为查看结果重复运行。
 
 ### 输出结构
 
