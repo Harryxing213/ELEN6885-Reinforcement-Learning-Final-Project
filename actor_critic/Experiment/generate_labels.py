@@ -37,7 +37,6 @@ def derive_trial_seeds(checkpoint_id, trial_seed):
 
 
 def select_label(candidate_summary, tolerance):
-    """Mean-gap rule; training RMSE is not assumed monotonic in bit count."""
     feasible = [row for row in candidate_summary if row["mean_rmse_gap"] <= tolerance]
     return min(feasible, key=lambda row: row["candidate_frac_bits"]) if feasible else None
 
@@ -45,19 +44,6 @@ def select_label(candidate_summary, tolerance):
 def evaluate_checkpoint(checkpoint_path, config, *, candidate_bits=None,
                         trial_seeds=(9001, 9002, 9003), trial_episodes=None,
                         eval_tail=None, tolerance=None):
-    """Evaluate future precisions without modifying the source checkpoint.
-
-    Float reference starts from saved V; every quantized candidate starts from
-    the SAME saved Vq, immediately re-quantized to its candidate grid. Increasing
-    bits never restores Vq from the float reference. Actor parameters stay fixed.
-
-    Fresh reproducible future RNG streams are derived for each checkpoint/trial;
-    this estimates performance on new future trajectories rather than replaying
-    the collector's saved RNG continuation. Trajectories are shared by every
-    precision and the float reference within each trial.
-
-    Returns (per_trial_rows, per_candidate_summary, checkpoint_label).
-    """
     checkpoint_path = Path(checkpoint_path)
     if config.get("phase") != "collect":
         raise ValueError("Only phase='collect' checkpoints are eligible for labels.")
@@ -89,8 +75,6 @@ def evaluate_checkpoint(checkpoint_path, config, *, candidate_bits=None,
 
     checkpoint_id = checkpoint_path.stem
     policy_id = hashlib.sha256(theta.tobytes()).hexdigest()[:16]
-    # Different bit settings with the same frozen policy and sampling seeds
-    # share an experience stream: keep them together in train/test splitting.
     group_context = dict(policy_id=policy_id, map_name=config["map_name"],
                          is_slippery=config["is_slippery"],
                          action_seed=config["action_seed"], env_seed=config["env_seed"])
@@ -131,8 +115,6 @@ def evaluate_checkpoint(checkpoint_path, config, *, candidate_bits=None,
                     action = int(rng.choice(num_actions, p=policy[state]))
                     next_state, reward, terminated, truncated, _ = env.step(action)
 
-                    # One sampled transition updates every branch, preserving
-                    # paired experience even though their value estimates differ.
                     target = reward if terminated else reward + gamma * V[next_state]
                     V[state] += alpha * (target - V[state])
                     targets = (np.full(len(bits), reward) if terminated
@@ -197,7 +179,6 @@ def evaluate_checkpoint(checkpoint_path, config, *, candidate_bits=None,
 
 
 def discover_checkpoints(data_root):
-    """Read a single run or a feature_collection directory; skip warmup."""
     root = Path(data_root)
     if not root.is_dir():
         raise FileNotFoundError(f"Data directory not found: {root}")
@@ -319,9 +300,10 @@ def main():
 
 
 class CsvOutputs:
-    """Stream four tables so completed checkpoints survive interruption."""
     def __init__(self, directory):
-        self.directory, self.files, self.writers = directory, {}, {}
+        self.directory = directory
+        self.files = {}
+        self.writers = {}
 
     def __enter__(self):
         return self.write
