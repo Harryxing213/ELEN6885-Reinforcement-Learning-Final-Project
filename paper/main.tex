@@ -6,16 +6,19 @@
 \usepackage{hyperref}
 \newcommand{\theHalgorithm}{\arabic{algorithm}}
 \usepackage[accepted]{icml2025}
-\setcitestyle{citesep={,},yysep={,}}
-% Use a font family available to the Tectonic compiler for every weight.
-\renewcommand{\rmdefault}{lmr}
-\renewcommand{\ttdefault}{lmtt}
+\usepackage{iftex}
+\ifPDFTeX\else
+  % Tectonic and XeLaTeX: a font family that is available for every weight.
+  % The submitted PDF is built with pdfLaTeX and keeps the fonts of the ICML style.
+  \renewcommand{\rmdefault}{lmr}
+  \renewcommand{\ttdefault}{lmtt}
+\fi
 \usepackage{amsmath,amssymb,mathtools,amsthm}
 \usepackage[capitalize,noabbrev]{cleveref}
 
 % The "accepted" option prints an ICML proceedings notice. This is a course report.
 \makeatletter
-\newcommand{\draftlabel}{Draft 1, December 15, 2026. }   % set to {} for the final version
+\newcommand{\draftlabel}{}   % empty in the final version
 \renewcommand{\ICML@appearing}{\draftlabel Final project report, ELEN E6885 Reinforcement Learning, Columbia University, Fall 2026.}
 \makeatother
 
@@ -90,7 +93,10 @@ been studied for deep RL \citep{yang2021,bjorck2021}. Rounding bias and stalled 
 adaptive filters and quantized optimization \citep{gitlin1973,caraiscos1984,hohfeld1992,gupta2015,li2017,croci2022}.
 Related work also studies compressed TD updates \citep{mitra2024} and Q-learning with perturbed rewards
 \citep{maity2024,wang2020}. Reward shifts can change policies in episodic tasks \citep{ng1999,sun2022}.
-Our analysis connects these ideas by expressing each fixed-point rounding error as a reward perturbation.
+
+\textbf{What is new.} In a targeted search, which was not exhaustive, we found no earlier analysis of
+fixed-point TD(0) or Q-learning by rounding rule. Our analysis connects these ideas by expressing each
+fixed-point rounding error as a reward perturbation.
 
 \section{Approach: Rounding as a Reward Perturbation}
 \label{sec:theory}
@@ -122,11 +128,14 @@ This is an alternative expression of the update, not an assumption that the envi
 changed. The error can vary from one update to the next. It also shows why a smaller learning rate can
 make the same update error more significant. Along any fixed sequence of prediction transitions,
 we can bound the difference from the floating-point table using the possible rounding errors and an
-auxiliary estimate of the remaining steps. The precise bound and proof are in the supplement.
+auxiliary estimate of the remaining steps. For nearest rounding the difference is at most
+$\Delta/(2\alpha)$ times that estimate, and truncation can only lower the table. The precise bound and
+proof are in the supplement.
 
 \textbf{Frozen Updates.} With nearest rounding, an update smaller than half the grid spacing
 in magnitude rounds to zero. If this happens for every
-transition that a policy can generate, the value table is frozen. A smaller learning rate makes updates
+transition that a policy can generate, the value table is frozen. We call the range of TD errors that
+round to zero the dead zone. A smaller learning rate makes updates
 smaller, while more fractional bits make the grid finer. Our analysis gives a necessary condition for
 complete freezing. In the random walk settings, halving the learning rate moves its precision threshold
 by one bit. Passing that threshold rules out this form of complete freezing, but does not guarantee a
@@ -140,7 +149,7 @@ not a fixed penalty on every individual update. Stochastic rounding instead choo
 grid points with probabilities that preserve the input on average. Individual updates still have error.
 Nearest rounding can be accurate, but small updates can disappear entirely.
 
-\textbf{Bit Selection.} For a given task, we estimate the penalty per step at which the
+\textbf{Bit Selection.} For a given task, we estimate the smallest penalty per step at which the
 best policy for the penalised task scores more than 20\% below the original task's optimal score when
 evaluated on the original task. We call this critical penalty $c^*$. Comparing it with the approximate rounding
 penalty gives a useful precision estimate:
