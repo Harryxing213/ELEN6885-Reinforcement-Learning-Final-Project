@@ -1,11 +1,11 @@
-Rounding the value word of a TD learner perturbs the reward, amplified by $1/\alpha$. Three rules cover
-our experiments. First, bits are spent against the step size: each halving of $\alpha$ costs one bit.
-Second, the rounding mode should be chosen by the task. Truncation is a penalty on every step: it fails
-where ending an episode early or holding a riskless action is an option, and it is harmless on
-shortest-path tasks, where round-to-nearest fails instead. Stochastic rounding was never the worst mode
-and was the best by six bits when the rewards were small. Third, learning a table takes more bits than
-holding it.
+Viewing fixed-point rounding as a reward perturbation helps explain why small updates disappear and why
+rounding down can bias values. In our simulations, the effect depends on the task: stochastic rounding
+performed well on the small reward trading environment, while truncation preserved the optimal path at
+all tested precisions in cliff walking. Some learned value tables could continue at a lower precision
+than they needed during learning. On this dataset, classifiers did not improve on a simple lookup.
 
-\textbf{Limitations.} We study tabular methods on small tasks, with one exploration rate and no overflow.
-The control thresholds are not guarantees, the advantage of round-to-nearest over float64 is unexplained,
-and the optimal trading policy is trivial.
+\textbf{Limitations.} We study small tabular tasks with one exploration rate and no overflow. The control
+thresholds are estimates, not policy guarantees. The reason nearest rounding sometimes outperforms
+float64 remains untested, and the optimal trading policy is trivial. Precision selection uses one trained
+actor and one map, so generalization to new policies or environments is untested. We have not measured
+hardware speed, energy or memory savings.

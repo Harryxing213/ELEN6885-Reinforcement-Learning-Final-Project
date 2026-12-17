@@ -1,11 +1,9 @@
-Tabular temporal-difference (TD) learning is cheap enough for microcontrollers and FPGAs, where the value
-table is stored in fixed point. We show that a fixed-point TD(0) or
-Q-learning update is the exact update with the reward changed by the rounding error divided by the step
-size $\alpha$. From this identity we derive a pathwise bound, the word length below which round-to-nearest
-stalls, the bias of truncation, which acts as a penalty on every step, and an error floor. A bit-exact simulator confirms the predictions: the stall threshold in 429
-of 429 settings, the truncation bias within 7\% where it is small, and the word length at which truncated
-Q-learning fails, within one bit, on two FrozenLake maps. Truncation is harmless on cliff walking, where
-round-to-nearest fails, and on a trading task with rewards of a few basis points stochastic rounding
-needs six to seven bits fewer than either. On \numCheckpoints{} checkpoints of an actor--critic learner,
-classifiers that select the precision from training statistics recover a three-entry lookup and nothing
-more.
+Low precision arithmetic can make reinforcement learning cheaper to implement, but rounding may
+change the values learned by an agent. We study fixed-point TD(0) and Q-learning and show that rounding
+an update is equivalent to changing the reward used in that update. This view helps explain why small
+updates disappear and why rounding down can bias values. In random walk experiments, the observed
+freezing thresholds match our analysis across 429 settings. On FrozenLake and cliff walking, the effect
+of a rounding rule depends on the task. In a trading environment with small rewards and learning rate 0.001, stochastic rounding
+reaches the chosen performance threshold with six to seven fewer fractional bits than the deterministic
+methods. We also test precision selection on \numCheckpoints{} checkpoints of an actor-critic learner with a frozen policy. A simple lookup performs about as well as the classifiers we tested. Our results
+concern tabular simulations and do not establish a general rule for all reinforcement learning systems.

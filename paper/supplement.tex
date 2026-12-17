@@ -35,8 +35,8 @@ Temporal-Difference Learning}
 
 \noindent This supplement has the proofs of the statements in Section~3 of the report
 (Section~\ref{sec:proofs}), the details of the experiments (Section~\ref{sec:details}) and the full tables
-behind Section~4 (Section~\ref{sec:tables}). The lemma, theorem, propositions and corollary carry the same
-numbers as in the report. \cref{thm:sandwich,prop:freeze,prop:control} are exact. \cref{prop:mean},
+behind Section~4 (Section~\ref{sec:tables}). The numbered statements below give the formal results
+summarized in the report. \cref{thm:sandwich,prop:freeze,prop:control} are exact. \cref{prop:mean},
 \cref{cor:floor} and the control thresholds are mean-field statements and are marked as such. Every table in
 Section~\ref{sec:tables} is written by a script from the files in \texttt{results/}.
 
@@ -510,9 +510,6 @@ filters the small fluctuations of nearly tied action values, has not been tested
 
 All commands are in the \texttt{README} of the repository. Each experiment is one script in
 \texttt{experiments/} that writes CSV files and a Markdown summary to \texttt{results/}; the figures and
-tables of the report and of this supplement are written from those files by
-\texttt{make\_figures.py}, \texttt{control\_thresholds.py} and \texttt{make\_supplement\_tables.py}. The
-script \texttt{check\_report\_numbers.py} recomputes every number quoted in the report from the result files
-and writes the check sheet \texttt{docs/number\_check.md}.
+tables of the report and of this supplement are generated from those files by scripts in the same folder. A verification script compares selected reported numbers with the result files and writes a Markdown check sheet.
 
 \end{document}
