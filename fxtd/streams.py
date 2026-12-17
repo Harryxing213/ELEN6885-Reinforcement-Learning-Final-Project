@@ -10,6 +10,7 @@ exploration coin, ...).  Two consequences:
   prediction the trajectory does not depend on the value table, so the floating-point run and
   every fixed-point run of a seed follow the identical trajectory.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -18,13 +19,14 @@ import numpy as np
 class UniformStream:
     """Rows of ``width`` uniform numbers in [0, 1) for one seed, read in order."""
 
-    def __init__(self, seed: int, width: int, chunk: int = 4096):
+    def __init__(self, seed, width, chunk=4096):
         self._rng = np.random.default_rng(seed)
-        self._width, self._chunk = width, chunk
+        self._width = width
+        self._chunk = chunk
         self._buf = None
         self._base = -chunk
 
-    def row(self, t: int) -> np.ndarray:
+    def row(self, t):
         if t >= self._base + self._chunk:
             if t != self._base + self._chunk:
                 raise ValueError("stream rows must be read in order")
@@ -38,13 +40,14 @@ class UniformStream:
 class StreamBank:
     """The same streams for many seeds at once: ``rows(t)`` has shape [n_seeds, width]."""
 
-    def __init__(self, seeds, width: int, chunk: int = 4096):
+    def __init__(self, seeds, width, chunk=4096):
         self._rngs = [np.random.default_rng(int(s)) for s in seeds]
-        self._width, self._chunk = width, chunk
+        self._width = width
+        self._chunk = chunk
         self._buf = None
         self._base = -chunk
 
-    def rows(self, t: int) -> np.ndarray:
+    def rows(self, t):
         if t >= self._base + self._chunk:
             if t != self._base + self._chunk:
                 raise ValueError("stream rows must be read in order")
