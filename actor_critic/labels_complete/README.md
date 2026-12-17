@@ -11,7 +11,8 @@ NumPy 2.5; about 1.4 s per checkpoint).
 | `candidate_summary.csv` | mean extra RMSE of every candidate word length at every checkpoint |
 | `candidate_results.csv` | the same, for each of the three trial seeds |
 
-The 434 labels of the partial run stored inside `results.zip` (`results/labeled_data/`) are reproduced
-exactly. The run manifest is left out because it only lists local paths.
+An earlier partial run of 434 labels was reproduced exactly. It is no longer part of `results.zip`,
+which now holds only the collection runs. The run manifest is left out because it only lists local
+paths.
 
 `experiments/precision_selection.py` reads this folder and writes `results/precision_selection.md`.
