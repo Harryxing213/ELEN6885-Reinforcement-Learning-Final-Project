@@ -23,7 +23,7 @@ FIG = ROOT / "paper" / "figures"
 INK, MUTED, GRID = "#191919", "#666666", "#d9d9d9"
 COL = {"nearest": "#257de0", "truncate": "#f47230", "stochastic": "#00b894"}
 MRK = {"nearest": "o", "truncate": "v", "stochastic": "s"}
-NAME = {"nearest": "round to nearest", "truncate": "truncation", "stochastic": "stochastic rounding"}
+NAME = {"nearest": "nearest rounding", "truncate": "truncation", "stochastic": "stochastic rounding"}
 plt.rcParams.update({
     "font.family": "serif", "font.serif": ["STIXGeneral", "DejaVu Serif"], "mathtext.fontset": "stix",
     "font.size": 7.5, "axes.labelsize": 7.5, "axes.titlesize": 8, "xtick.labelsize": 6.8, "ytick.labelsize": 6.8,
