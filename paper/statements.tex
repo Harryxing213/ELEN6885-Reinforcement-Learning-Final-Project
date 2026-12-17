@@ -3,8 +3,7 @@ The simulator, all experiment scripts, the result files and the proofs are at\\
 {\scriptsize\url{https://github.com/Harryxing213/ELEN6885-Reinforcement-Learning-Final-Project}}
 
 \section*{Contribution Statement}
-\emph{Draft 1: to be confirmed or corrected by both authors.}
-Yen Chung Lo proposed the topic, developed the analysis of \cref{sec:theory}, wrote the \texttt{fxtd}
+Both authors contributed equally. Yen Chung Lo proposed the topic, developed the analysis of \cref{sec:theory}, wrote the \texttt{fxtd}
 simulator and its tests, ran the prediction, control and trading experiments and drafted the report.
 Hanyang Xing set up the repository, built the actor-critic pipeline of \cref{sec:select} (environment,
 paired float64 and quantised critics, feature extraction and oracle labels), ran its sweeps over word lengths,
@@ -12,17 +11,15 @@ raised the question of choosing the precision from the training state, and revie
 report. Both authors discussed the results and approved the final text.
 
 \section*{AI Usage Statement}
-\emph{Draft 1: to be confirmed or corrected by both authors.}
-Two AI assistants were used in this project: \textbf{Claude} (Anthropic), by Y.~C.~Lo, and
-\textbf{ChatGPT with Codex} (OpenAI), by H.~Xing.
+Hanyang Xing wrote the actor-critic implementation. He used ChatGPT and Codex to help save checkpoints,
+collect feature data, and generate precision labels, and to restructure parts of the code and add
+interface tests. Both authors designed and selected the features used in the precision selection study.
 
-\textbf{Claude} was used for the literature search, to help derive and check the analysis, to write and
-test the \texttt{fxtd} library and the experiment scripts, to run the sweeps, and to draft and edit this
-report and its supplement.
+Yen Chung Lo led the theoretical analysis and the fixed-point TD(0) and Q-learning experiments. He used
+Claude for the literature search, to derive and check the analysis, to write and test the \texttt{fxtd}
+library and the experiment scripts, and to run the experiments.
 
-\textbf{ChatGPT and Codex} were used for the first work plan, to write and debug the actor-critic
-pipeline of \cref{sec:select} and its documentation, and to build the trading prototype whose price data
-the trading task uses. \emph{(H.~Xing to confirm this list.)}
-
-The authors chose the questions and the direction, reviewed the derivations and the code, checked the
-reported numbers against the result files, and are responsible for the content.
+Claude produced the figures and drafted the report and its supplement, and ChatGPT and Codex helped
+simplify the text and refine the figures. Both authors chose the questions and the phenomena to
+investigate, reviewed the derivations, the code and the results, checked the reported numbers against
+the result files, and take responsibility for the conclusions.
