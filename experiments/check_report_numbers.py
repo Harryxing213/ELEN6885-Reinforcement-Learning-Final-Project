@@ -5,8 +5,8 @@ report, (2) recomputes the number from the file named in the "Source" column, an
 
     python experiments/check_report_numbers.py        # about 20 seconds
 
-Writes docs/number_check.md and docs/number_check.csv.  The CSV has three empty columns for a manual
-check by the authors.  Exit code 1 if a statement is missing from the source or a number does not match.
+Writes docs/number_check.md and docs/number_check.csv (the same rows, for a spreadsheet).  Exit code 1 if
+a statement is missing from the source or a number does not match.
 """
 import csv
 import re
@@ -55,22 +55,12 @@ def claim(cid, where, quote, source):
 
 
 # ---------------------------------------------------------------------------------------------- abstract
-@claim("A1", "Abstract", "the stall threshold in 429 of 429 settings", "results/prediction_summary.csv: frozen_share = frozen_pred, deterministic modes")
+@claim("A1", "Abstract", "the observed freezing thresholds match our analysis across 429 settings", "results/prediction_summary.csv: frozen_share = frozen_pred, deterministic modes")
 def _():
     n, m = P.deterministic_cells()
     return n == m == 429, f"{m} of {n}"
 
-@claim("A2", "Abstract", r"the truncation bias within 7\% where it is small", "results/prediction_summary.csv: dev / dev_pred, truncation, |dev_pred| < 0.15")
-def _():
-    r = P.shift_ratios(0, 0.15)
-    return np.abs(r - 1).max() <= 0.07, f"measured/predicted {r.min():.3f} to {r.max():.3f} in {len(r)} settings"
-
-@claim("A3", "Abstract", "within one bit, on two FrozenLake maps", "results/control_thresholds.csv: truncation measured minus upper end of the prediction")
-def _():
-    d = [int(TH[k]["truncation_measured"]) - th_bracket(*k)[1] for k in TH if k[0].startswith("FrozenLake")]
-    return all(x in (0, 1) for x in d), f"differences {d} bits"
-
-@claim("A4", "Abstract", "stochastic rounding needs six to seven bits fewer than either", "results/control_thresholds.csv: Trading, alpha = 0.001")
+@claim("A4", "Abstract", "with six to seven fewer fractional bits than the deterministic methods", "results/control_thresholds.csv: Trading, alpha = 0.001")
 def _():
     t = TH[("Trading", 0.001)]
     d = (int(t["nearest_measured"]) - int(t["stochastic_measured"]), int(t["truncation_measured"]) - int(t["stochastic_measured"]))
@@ -80,48 +70,56 @@ def _():
 def _():
     return len(LAB) == SEL["checkpoints"] == 1200, f"{len(LAB)} rows"
 
-@claim("A6", "Abstract", "recover a three-entry lookup and nothing more", "results/precision_selection_summary.json: accuracy")
+@claim("A6", "Abstract", "A simple lookup performs about as well as the classifiers we tested", "results/precision_selection_summary.json: accuracy")
 def _():
     a = SEL["accuracy"]
     best = max(v for k, v in a.items() if "12 features" in k)
     return a["learned-with word length only"] >= best, f"lookup {a['learned-with word length only']:.4f}, best classifier {best:.4f}"
 
 # ---------------------------------------------------------------------------------------------- section 3
-@claim("T1", "Sec. 3, after Lemma 1", r"at $\alpha=0.01$, half an LSB of rounding acts like 50 LSBs of reward", "arithmetic: 0.5 / alpha")
+@claim("T1", "Sec. 3, TD Updates", "four fractional bits give a spacing of 0.0625", "arithmetic: 2^-4")
 def _():
-    return abs(0.5 / 0.01 - 50) < 1e-9, "0.5 / 0.01 = 50"
+    return 2.0 ** -4 == 0.0625, "2^-4 = 0.0625"
 
-@claim("T2", "Sec. 3, Control", r"(20\% in our experiments)", "experiments/control_thresholds.py: SHARE")
+
+@claim("T3", "Sec. 3, TD Updates", "Stochastic rounding gives 0.0625 with probability 0.32 and zero otherwise", "arithmetic: 0.02 / 0.0625; floor and round of the same ratio for the other rules")
+def _():
+    x = 0.02 / 0.0625
+    return abs(x - 0.32) < 1e-12 and np.floor(x) == 0 and np.round(x) == 0, f"0.02 / 0.0625 = {x:.2f}; truncation and nearest rounding give {int(np.floor(x))} and {int(np.round(x))} grid steps"
+
+
+@claim("T4", "Sec. 3, Frozen Updates", "halving the learning rate moves its precision threshold by one bit", "prediction_summary.csv: largest frozen F on both walks, round-to-nearest and truncation")
+def _():
+    d = []
+    for n, al in P.walks.items():
+        for mode in ("nearest", "truncate"):
+            f = [P.largest_frozen(n, a, mode) for a in sorted(al, reverse=True)]
+            d += [b - a for a, b in zip(f, f[1:]) if a is not None and b is not None]   # None: no frozen word length in the sweep
+    return set(d) == {1}, f"{len(d)} halvings, threshold moves by {sorted(set(d))} bit"
+
+
+@claim("T5", "Sec. 3, Bit Selection", "halving that error takes about two extra bits with stochastic rounding and three with truncation", "prediction_summary.csv: fitted slopes of log2(best RMS) per bit (see P13, P14)")
+def _():
+    st, tr = P.slope("stochastic"), P.slope("truncate")
+    return abs(-1 / st - 2) < 0.25 and abs(-1 / tr - 3) < 0.25, f"measured slopes {st:.2f} and {tr:.2f} per bit, i.e. {-1 / st:.1f} and {-1 / tr:.1f} bits per halving"
+
+
+@claim("T2", "Sec. 3, Bit Selection", r"scores more than 20\% below the original task's optimal score", "experiments/control_thresholds.py: SHARE")
 def _():
     return ct.SHARE == 0.8, f"SHARE = {ct.SHARE}"
-
-@claim("T3", "Sec. 3, dead zone", r"$\delta^*=1/(n+1)$ and $\delta^+=1$", "fxtd.theory.stall_threshold (linear program), n = 5 and 19")
-def _():
-    out = []
-    for n in (5, 19):
-        m = random_walk(n)
-        out.append((stall_threshold(m, uniform_policy(m), 1.0, "nearest"), stall_threshold(m, uniform_policy(m), 1.0, "truncate")))
-    ok = all(abs(a - 1 / (n + 1)) < 1e-7 and abs(b - 1) < 1e-7 for n, (a, b) in zip((5, 19), out))
-    return ok, "; ".join(f"n={n}: {a:.4f}, {b:.1f}" for n, (a, b) in zip((5, 19), out))
 
 # ---------------------------------------------------------------------------------------------- 4, opening
 @claim("E1", "Sec. 4, opening", r"$\alpha$ and $\gamma$ have 16 fractional bits", "fxtd/fixedpoint.py: DEFAULT_COEF_BITS")
 def _():
     return DEFAULT_COEF_BITS == 16, f"{DEFAULT_COEF_BITS}"
 
-@claim("E2", "Sec. 4, opening", r"\newcommand{\numTests}{107}", "pytest --collect-only")
-def _():
-    out = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "tests"], cwd=ROOT, capture_output=True, text=True).stdout
-    n = int(re.search(r"(\d+) tests? collected", out).group(1))
-    return n == 107, f"{n} tests collected"
-
-@claim("E3", "Sec. 4, opening", "Each setting has 30 seeds", "seeds column of every summary file; SEEDS in precision_schedule.py")
+@claim("E3", "Sec. 4, opening", "each setting has 30 seeds", "seeds column of every summary file; SEEDS in precision_schedule.py")
 def _():
     import precision_schedule as ps
     s = {int(r["seeds"]) for c in (L4, L8, CL, TR) for r in c.rows} | {int(r["seeds"]) for r in P.rows} | {ps.SEEDS}
     return s == {30}, f"seed counts found: {sorted(s)}"
 
-@claim("E4", "Sec. 4, opening", "Round-half-even behaved like round-half-up", "thresholds of nearest_even against nearest in the lake and cliff sweeps and in prediction")
+@claim("E4", "Sec. 4, opening", "Rounding half to even behaved like rounding half up", "thresholds of nearest_even against nearest in the lake and cliff sweeps and in prediction")
 def _():
     same, total = 0, 0
     for c, task in ((L4, "FrozenLake 4x4"), (L8, "FrozenLake 8x8"), (CL, "Cliff walking")):
@@ -163,7 +161,7 @@ def _():
             txt.append(f"{mode}, {n} states: {fr}")
     return ok, "; ".join(txt)
 
-@claim("P5", "Sec. 4.1, dead zone", "two more bits for 19 states than for 5 under round-to-nearest", "prediction_summary.csv: largest frozen F")
+@claim("P5", "Sec. 4.1, dead zone", "two more bits for 19 states than for 5 under nearest rounding", "prediction_summary.csv: largest frozen F")
 def _():
     d = [P.largest_frozen(19, a, "nearest") - P.largest_frozen(5, a, "nearest") for a in P.walks[19]]
     return set(d) == {2}, f"differences {d}"
@@ -178,7 +176,7 @@ def _():
     m = max(float(r["frozen_share"]) for r in P.rows if r["mode"] == "stochastic")
     return m == 0.0, f"largest frozen share {m}"
 
-@claim("P8", "Sec. 4.1, reward shift", r"to within 0.6\% in the 34 settings where that shift is below 0.05", "prediction_summary.csv: dev / dev_pred")
+@claim("P8", "Sec. 4.1, reward shift", r"to within 0.6\% in the 34 settings where the predicted shift is below 0.05", "prediction_summary.csv: dev / dev_pred")
 def _():
     r = P.shift_ratios(0, 0.05)
     return len(r) == 34 and np.abs(r - 1).max() <= 0.006, f"{len(r)} settings, ratio {r.min():.4f} to {r.max():.4f}"
@@ -198,7 +196,7 @@ def _():
     a, b = P.max_deviation("nearest_even"), P.max_deviation("stochastic")
     return max(a, b) <= 0.018, f"half-even {a:.4f}, stochastic {b:.4f}"
 
-@claim("P12", "Sec. 4.1, reward shift", "from 6 bits with stochastic rounding, 7 with round-to-nearest and 12 with truncation", "prediction_summary.csv: rms against 1.1 x float64, 5 states, alpha = 0.1")
+@claim("P12", "Sec. 4.1, reward shift", "from 6 bits with stochastic rounding, 7 with nearest rounding and 12 with truncation", "prediction_summary.csv: rms against 1.1 x float64, 5 states, alpha = 0.1")
 def _():
     v = [P.within10(5, 0.1, m) for m in ("stochastic", "nearest", "truncate")]
     return v == [6, 7, 12], f"{v}"
@@ -213,7 +211,7 @@ def _():
     a = P.slope("nearest")
     return f"{a:.2f}" == "-0.23", f"{a:.3f}"
 
-@claim("P15", "Sec. 4.1, error floor", "Round-to-nearest has the smallest error up to 9 bits", "prediction_summary.csv: best rms_final per F")
+@claim("P15", "Sec. 4.1, error floor", "Nearest rounding has the smallest error up to 9 bits", "prediction_summary.csv: best rms_final per F")
 def _():
     fl = {m: {Fb: b for Fb, b, _, _ in P.floor(m)} for m in ("nearest", "stochastic", "truncate")}
     win = [Fb for Fb in P.bits if fl["nearest"][Fb] < min(fl["stochastic"][Fb], fl["truncate"][Fb])]
@@ -255,7 +253,7 @@ def _():
     a, b = F(SCH["stochastic, 6 bits + 1 per halving"][6], "rms"), F(SCH["float64"][6], "rms")
     return (f"{a:.4f}", f"{b:.4f}") == ("0.0109", "0.0108") and len(SCH["float64"]) == 7, f"{a:.4f}, {b:.4f}, {len(SCH['float64'])} stages"
 
-@claim("P22", "Sec. 4.1, decaying step size", "but not round-to-nearest (0.024)", "precision_schedule.csv: nearest with one more bit per halving, last stage")
+@claim("P22", "Sec. 4.1, decaying step size", "but not nearest rounding (0.024)", "precision_schedule.csv: nearest with one more bit per halving, last stage")
 def _():
     a = F(SCH["nearest, 6 bits + 1 per halving"][6], "rms")
     return f"{a:.3f}" == "0.024", f"{a:.4f}"
@@ -315,7 +313,7 @@ def _():
     m, hi = int(TH[("FrozenLake 4x4", 0.2)]["truncation_measured"]), th_bracket("FrozenLake 4x4", 0.2)[1]
     return m - hi == 1, f"measured {m}, predicted up to {hi}"
 
-@claim("C11", "Sec. 4.2, FrozenLake", r"Round-to-nearest works from 5, 6 and 7 bits at $\alpha=0.2$, 0.1 and 0.05", "control_thresholds.csv: nearest measured")
+@claim("C11", "Sec. 4.2, FrozenLake", r"Nearest rounding works from 5, 6 and 7 bits at $\alpha=0.2$, 0.1 and 0.05", "control_thresholds.csv: nearest measured")
 def _():
     v = [TH[("FrozenLake 4x4", a)]["nearest_measured"] for a in (0.2, 0.1, 0.05)]
     return v == ["5", "6", "7"], f"{v}"
@@ -325,13 +323,13 @@ def _():
     d = [int(TH[("FrozenLake 4x4", a)]["truncation_measured"]) - int(TH[("FrozenLake 4x4", a)]["nearest_measured"]) for a in (0.2, 0.1, 0.05)]
     return set(d) == {4, 5}, f"{d}"
 
-@claim("C13", "Sec. 4.2, FrozenLake", "Below the threshold the learner is consistently wrong, not noisy", "control_lake4/lake8_summary.csv: standard error of the truncation cells below the threshold, alpha = 0.1")
+@claim("C13", "Sec. 4.2, FrozenLake", "Below the threshold, the learned policies have low scores across the tested seeds", "control_lake4/lake8_summary.csv: standard error of the truncation cells below the threshold, alpha = 0.1")
 def _():
     se = []
     for c, task in ((L4, "FrozenLake 4x4"), (L8, "FrozenLake 8x8")):
         t = int(TH[(task, 0.1)]["truncation_measured"])
         se += [(F(c.cell(0.1, "truncate", b)), F(c.cell(0.1, "truncate", b), "score_se")) for b in c.bits(0.1) if b < t - 1]
-    return max(s for _, s in se) < 0.02, f"scores {min(m for m, _ in se):.3f} to {max(m for m, _ in se):.3f}, standard errors at most {max(s for _, s in se):.4f} ({len(se)} cells, two or more bits below)"
+    return max(m for m, _ in se) < 0.2 and max(s for _, s in se) < 0.02, f"scores {min(m for m, _ in se):.3f} to {max(m for m, _ in se):.3f}, standard errors at most {max(s for _, s in se):.4f} ({len(se)} cells, two or more bits below)"
 
 @claim("C14", "Sec. 4.2, FrozenLake", r"$0.717\pm0.008$ against $0.637\pm0.023$ at 7 bits on the small map", "results/control_lake4_summary.csv: alpha = 0.1, random ties")
 def _():
@@ -380,7 +378,7 @@ def _():
     lo, hi = min(TF["std"]) * 1e4, max(TF["std"]) * 1e4
     return 125 <= lo < 135 and 225 <= hi < 235, f"{lo:.0f} to {hi:.0f} bp"
 
-@claim("R3", "Sec. 4.3", "21 large US stocks (2013 to 2025, 68,134 stock-days)", "trading_mdp.json: tickers, first_day, last_day, transitions")
+@claim("R3", "Sec. 4.3", "21 large US stocks (2013 to 2025, 68,134 daily observations)", "trading_mdp.json: tickers, first_day, last_day, transitions")
 def _():
     m = TF["model"]
     return (len(m["tickers"]), m["first_day"][:4], m["last_day"][:4], m["transitions"]) == (21, "2013", "2025", 68134), \
@@ -426,7 +424,7 @@ def _():
     mean = TF["always_long"] / 252 / 100 * 1e4
     return f"{c * 1e4:.1f}" == "5.6" and abs(c * 1e4 - mean) < 0.3, f"c* = {c * 1e4:.2f} bp; mean daily return when always long {mean:.2f} bp"
 
-@claim("R12", "Sec. 4.3, truncation", "then gives 20 to 21 bits; the measured threshold is 21", "results/control_thresholds.csv: Trading, alpha = 0.001")
+@claim("R12", "Sec. 4.3, truncation", "then gives 20 to 21 bits. The measured threshold is 21", "results/control_thresholds.csv: Trading, alpha = 0.001")
 def _():
     return th_bracket("Trading", 0.001) == (20, 21) and TH[("Trading", 0.001)]["truncation_measured"] == "21", \
         f"predicted {th_bracket('Trading', 0.001)}, measured {TH[('Trading', 0.001)]['truncation_measured']}"
@@ -466,7 +464,7 @@ def _():
     return (int(t["nearest_measured"]) - int(t["stochastic_measured"]), int(t["truncation_measured"]) - int(t["stochastic_measured"])) == (6, 7), \
         f"{t['nearest_measured']} and {t['truncation_measured']} against {t['stochastic_measured']}"
 
-@claim("R19", "Sec. 4.3, stochastic rounding", "about 12 bits would store the table, whose smallest action gap is 3.7 bp", "exact dynamic programming on fxtd.trading(): smallest Q(long) - Q(flat)")
+@claim("R19", "Sec. 4.3, stochastic rounding", "About 12 bits would store the table, whose smallest action gap is 3.7 bp", "exact dynamic programming on fxtd.trading(): smallest Q(long) - Q(flat)")
 def _():
     g = TF["gap_min"]
     return f"{g * 1e4:.1f}" == "3.7" and int(np.ceil(np.log2(1 / g))) == 12, f"gap {g * 1e4:.2f} bp; log2(1 / gap) = {np.log2(1 / g):.2f}"
@@ -496,7 +494,7 @@ def _():
     ep = sorted({int(r["checkpoint_episode"]) for r in LAB})
     return set(np.diff(ep)) == {200} and len(SEL["features"]) == 12, f"checkpoints at {ep[0]}, {ep[1]}, ..., {ep[-1]}; {len(SEL['features'])} features"
 
-@claim("S4", "Sec. 4.4", "the smallest of six candidate word lengths with which 200 further episodes end within 0.01 RMSE", "labels.csv: trial_episodes, tolerance; summary.json: candidates")
+@claim("S4", "Sec. 4.4", "the smallest candidate whose mean RMSE against the reference value is at most 0.01", "labels.csv: trial_episodes, tolerance; summary.json: candidates")
 def _():
     v = ({int(r["trial_episodes"]) for r in LAB}, {float(r["tolerance"]) for r in LAB}, len(SEL["candidates"]))
     return v == ({200}, {0.01}, 6), f"trial episodes {sorted(v[0])}, tolerance {sorted(v[1])}, candidates {SEL['candidates']}"
@@ -528,56 +526,48 @@ def _():
     v = [a["logistic regression, 12 features"], a["decision tree (depth 3), 12 features"], a["random forest (200 trees), 12 features"], a["majority class"]]
     return [f"{100 * x:.1f}" for x in v] == ["93.9", "93.8", "93.8", "63.2"], ", ".join(f"{100 * x:.2f}%" for x in v)
 
-@claim("S10", "Sec. 4.4", "From scratch, 8 bits are needed", "precision_selection_summary.json: scratch (smallest word length within the tolerance)")
+@claim("S10", "Sec. 4.4", "using three trial seeds", "labels.csv: n_trials")
 def _():
-    s = SEL["scratch"]
-    return SEL["scratch_smallest_within_tolerance"] == 8, "extra RMSE " + ", ".join(f"{k} bits {s[k]['quantized_rmse'] - s[k]['float_rmse']:+.4f}" for k in ("4", "6", "8"))
+    v = {int(r["n_trials"]) for r in LAB}
+    return v == {3}, f"trials per candidate: {sorted(v)}"
 
-@claim("S11", "Sec. 4.4", "the table can freeze strictly only up to 3", "precision_selection_summary.json: theory (linear program for the frozen policy)")
-def _():
-    t = SEL["theory"]
-    return t["largest_bits_that_can_freeze"] == 3, f"delta* = {t['delta_star']:.4f}, largest F that can freeze: {t['largest_bits_that_can_freeze']}"
 
-@claim("S12", "Sec. 4.4", "the typical TD error, 0.026 here, which gives 7.6 bits", "precision_selection_summary.json: mean |TD error| at 16 bits, second half of training")
+@claim("S11", "Sec. 4.4", "over the last 50 episodes of each trial of 200 episodes", "labels.csv: eval_tail_episodes, trial_episodes")
 def _():
-    a, b = SEL["mean_abs_td_error_at_largest_word"], SEL["dead_band_below_td_error_from_bits"]
-    return (f"{a:.3f}", f"{b:.1f}") == ("0.026", "7.6"), f"{a:.4f}; log2(1 / (2 x 0.1 x {a:.4f})) = {b:.2f}"
+    v = ({int(r["eval_tail_episodes"]) for r in LAB}, {int(r["trial_episodes"]) for r in LAB})
+    return v == ({50}, {200}), f"evaluation window {sorted(v[0])}, trial length {sorted(v[1])}"
 
-@claim("S13", "Sec. 4.4", "0.0002 at 6 bits against a tolerance of 0.01", "arithmetic with the float64 RMSE in precision_selection_summary.json: sqrt(rmse^2 + LSB^2 / 12) - rmse")
+
+@claim("S12", "Sec. 4.4", "learning from scratch needed more precision than continuing from many of the tables learned at higher precision", "precision_selection_summary.json: scratch_smallest_within_tolerance; labels of the tables learned with 8 or more bits (S7)")
 def _():
-    r = SEL["scratch"]["16"]["float_rmse"]
-    d = np.hypot(r, 2.0 ** -6 / np.sqrt(12)) - r
-    return f"{d:.4f}" == "0.0002" and SEL["tolerance"] == 0.01, f"float64 RMSE {r:.4f}; added {d:.5f}"
+    need = SEL["scratch_smallest_within_tolerance"]
+    rows = [r for r in LAB if int(r["current_frac_bits"]) >= 8]
+    low = sum(1 for r in rows if r["best_next_frac_bits"] not in ("", "None") and int(float(r["best_next_frac_bits"])) < need)
+    return need == 8 and low == 772 and len(rows) == 800, f"from scratch {need} bits; {low} of {len(rows)} tables learned with 8 or more bits continue with fewer"
+
 
 # ---------------------------------------------------------------------------------------------- conclusion
-@claim("K1", "Conclusion", "Stochastic rounding was never the worst mode", "control_thresholds.csv (all rows) and the within-10% thresholds of prediction_summary.csv")
-def _():
-    val = lambda s, big: big if s.startswith(">") else int(s.replace("<= ", ""))
-    bad = [k for k, r in TH.items() if val(r["stochastic_measured"], 99) > max(val(r["truncation_measured"], 99), val(r["nearest_measured"], 99))]
-    worse = 0
-    for n, al in P.walks.items():
-        for a in al:
-            w = {m: (P.within10(n, a, m) or 99) for m in ("stochastic", "nearest", "truncate")}
-            worse += w["stochastic"] > max(w["nearest"], w["truncate"])
-    return not bad and worse == 0, f"worst in {len(bad)} of {len(TH)} control rows and in {worse} of {sum(len(a) for a in P.walks.values())} prediction settings"
-
-@claim("K2", "Conclusion", "was the best by six bits when the rewards were small", "control_thresholds.csv: Trading, alpha = 0.001")
+@claim("K2", "Conclusion", "stochastic rounding performed well on the small reward trading environment", "control_thresholds.csv: Trading, alpha = 0.001")
 def _():
     t = TH[("Trading", 0.001)]
     d = min(int(t["nearest_measured"]), int(t["truncation_measured"])) - int(t["stochastic_measured"])
     return d == 6, f"{d} bits (at alpha = 0.004: {min(int(TH[('Trading', 0.004)]['nearest_measured']), int(TH[('Trading', 0.004)]['truncation_measured'])) - int(TH[('Trading', 0.004)]['stochastic_measured'])})"
 
-@claim("K3", "Conclusion", r"each halving of $\alpha$ costs one bit", "largest frozen F (P4) and the thresholds of control_thresholds.csv across step sizes")
+@claim("K1", "Conclusion", "truncation preserved the optimal path at all tested precisions in cliff walking", "control_thresholds.csv: Cliff walking, truncation measured (0 = all seeds optimal from F = 0)")
 def _():
-    lake = [int(TH[("FrozenLake 4x4", a)]["nearest_measured"]) for a in (0.2, 0.1, 0.05)]
-    pred = [th_bracket("FrozenLake 4x4", a)[0] for a in (0.2, 0.1, 0.05)]
-    trade = int(TH[("Trading", 0.001)]["truncation_measured"]) - int(TH[("Trading", 0.004)]["truncation_measured"])
-    return lake == [5, 6, 7] and pred == [8, 9, 10] and trade == 2, f"FrozenLake nearest {lake}; predicted truncation {pred}; trading, alpha / 4: +{trade} bits"
+    v = [TH[("Cliff walking", a)]["truncation_measured"] for a in (0.5, 0.1)]
+    return v == ["0", "0"], f"thresholds {v} at alpha = 0.5 and 0.1"
+
+
+@claim("K3", "Conclusion", "Some learned value tables could continue at a lower precision than they needed during learning", "labels.csv: tables learned with 8 or more bits whose label is 6 bits (S7)")
+def _():
+    rows = [r for r in LAB if int(r["current_frac_bits"]) >= 8]
+    six = sum(1 for r in rows if r["best_next_frac_bits"] not in ("", "None") and int(float(r["best_next_frac_bits"])) == 6)
+    return six == 751, f"{six} of {len(rows)}"
 
 
 def detex(s):
-    for a, b in ((r"\newcommand{\numCheckpoints}{1,200}", "1,200 checkpoints"), (r"\newcommand{\numTests}{107}", "107 unit tests"),
-                 (r"\input{tab_thresholds}", "all entries of Table 1"), (r"$\,\pm\,$", " ± "), (r"\pm", " ± "), (r"\%", "%"), (r"\alpha", "α"),
+    for a, b in ((r"\newcommand{\numCheckpoints}{1,200}", "1,200 checkpoints"),                  (r"\input{tab_thresholds}", "all entries of Table 1"), (r"$\,\pm\,$", " ± "), (r"\pm", " ± "), (r"\%", "%"), (r"\alpha", "α"),
                  (r"\gamma", "γ"), (r"\varepsilon", "ε"), (r"\Delta", "Δ"), (r"\delta", "δ"), (r"{\times}", "×"), (r"\cdot", "·"),
                  (r"\le", "≤"), ("^*", "*"), ("^+", "⁺"), ("^6", "⁶"), ("$", ""), ("{", ""), ("}", "")):
         s = s.replace(a, b)
@@ -594,7 +584,7 @@ def main():
         rows.append(dict(ID=cid, Where=where, Statement=detex(quote), Source=source, Recomputed=found, Match=status))
     docs = ROOT / "docs"
     with open(docs / "number_check.csv", "w", newline="", encoding="utf-8-sig") as f:
-        w = csv.DictWriter(f, fieldnames=list(rows[0]) + ["Checked by Ryan", "Checked by Harry", "Note"])
+        w = csv.DictWriter(f, fieldnames=list(rows[0]))
         w.writeheader()
         w.writerows(rows)
     esc = lambda s: str(s).replace("|", "\\|")
@@ -603,8 +593,7 @@ def main():
           "are in the LaTeX source of the report, recomputes the number from the file in the \"Source\" column and compares. "
           f"**{len(rows) - bad} of {len(rows)} statements match.** Figures 1 and 2 are drawn directly from the same CSV files by "
           "`experiments/make_figures.py`, and Table 1 is written by `experiments/control_thresholds.py`; no number in them is typed by hand.", "",
-          "For a manual check, open `docs/number_check.csv` in Excel: it has the same rows and three empty columns "
-          "(Checked by Ryan, Checked by Harry, Note). All paths are relative to the repository root.", "",
+          "`docs/number_check.csv` has the same rows for a spreadsheet. All paths are relative to the repository root.", "",
           "| ID | Where | Statement in the report | Source | Recomputed from the source | Match |", "|---|---|---|---|---|---|"]
     md += [f"| {r['ID']} | {esc(r['Where'])} | {esc(r['Statement'])} | {esc(r['Source'])} | {esc(r['Recomputed'])} | {r['Match']} |" for r in rows]
     (docs / "number_check.md").write_text("\n".join(md) + "\n", encoding="utf-8")
