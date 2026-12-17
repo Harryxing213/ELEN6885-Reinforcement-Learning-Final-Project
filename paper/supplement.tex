@@ -19,7 +19,7 @@
 \newcommand{\M}{\mathcal{M}}
 \newcommand{\E}{\mathbb{E}}
 \newcommand{\Vx}{V^{\circ}}
-\newcommand{\draftlabel}{Draft 1, December 15, 2026}   % set to {} for the final version
+\newcommand{\draftlabel}{}   % empty in the final version; while drafting, e.g. {Draft 2, }
 \setlist{nosep}
 \renewcommand{\labelitemi}{$\bullet$}
 \input{supp/trading_facts}
@@ -28,7 +28,7 @@
 \large How Many Bits Does TD Learning Need? Rounding as a Reward Perturbation in Fixed-Point
 Temporal-Difference Learning}
 \author{Yen Chung Lo \and Hanyang Xing}
-\date{\draftlabel}
+\date{\draftlabel December 16, 2026}
 
 \begin{document}
 \maketitle
@@ -36,7 +36,8 @@ Temporal-Difference Learning}
 \noindent This supplement has the proofs of the statements in Section~3 of the report
 (Section~\ref{sec:proofs}), the details of the experiments (Section~\ref{sec:details}) and the full tables
 behind Section~4 (Section~\ref{sec:tables}). The numbered statements below give the formal results
-summarized in the report. \cref{thm:sandwich,prop:freeze,prop:control} are exact. \cref{prop:mean},
+summarized in the report. What the report calls nearest rounding is called
+round-to-nearest here. \cref{thm:sandwich,prop:freeze,prop:control} are exact. \cref{prop:mean},
 \cref{cor:floor} and the control thresholds are mean-field statements and are marked as such. Every table in
 Section~\ref{sec:tables} is written by a script from the files in \texttt{results/}.
 
@@ -331,7 +332,7 @@ saturations are counted and are zero in every reported run. The step size and th
 once. A scalar reference implementation on Python integers and a vectorised NumPy engine produce identical
 tables bit for bit, and both agree with an independent ``compute in floating point, then round'' model; these
 checks, the transition tables against Gymnasium, hand-computed cases and the two exact statements above are
-among the 107 unit tests. Each seed has one random stream that all word lengths and rounding modes share, so
+among the 110 unit tests. Each seed has one random stream that all word lengths and rounding modes share, so
 in prediction a fixed-point table is compared with the floating-point table of the same path.
 
 \textbf{Prediction (Section 4.1).} Random walks with 5 and 19 non-terminal states, reward 1 at the right
