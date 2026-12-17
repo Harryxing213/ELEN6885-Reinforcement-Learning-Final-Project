@@ -158,7 +158,8 @@ def main():
                                  nearest_worst_case=pred_nr.replace("$\\leq$", "<= "), nearest_measured=meas["nearest"],
                                  stochastic_measured=meas["stochastic"], zero_table_moves_from=moves))
             short = lambda s: s.replace("<= ", "$\\leq$").replace("> ", "$>$")
-            tex.append(f"{tex_name if alpha == alphas[0] else ''} & {alpha:g} & {pred_tr} & {short(meas['truncate'])} & {pred_nr} & "
+            pred_tr_tex = pred_tr.replace("--", " to ")
+            tex.append(f"{tex_name if alpha == alphas[0] else ''} & {alpha:g} & {pred_tr_tex} & {short(meas['truncate'])} & {pred_nr} & "
                        f"{short(meas['nearest'])} & {short(meas['stochastic'])} \\\\")
         tex.append("\\addlinespace[2pt]")
     write_csv(RESULTS / "control_thresholds.csv", out_rows)

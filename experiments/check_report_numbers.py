@@ -362,7 +362,7 @@ def _():
     tex = [l for l in (PAPER / "tab_thresholds.tex").read_text(encoding="utf-8").split("\n") if "&" in l and "\\\\" in l and "pred." not in l and "multicolumn" not in l]
     ok = len(tex) == len(TH)
     for line, (key, r) in zip(tex, TH.items()):
-        cells = [re.sub(r"\$|\\\\|\\leq|\\geq|>|\s", "", c).replace("--", "-") for c in line.split("&")]
+        cells = [re.sub(r"\$|\\\\|\\leq|\\geq|>|\s", "", c).replace("--", "-").replace("to", "-") for c in line.split("&")]
         want = [f"{key[1]:g}", r["truncation_predicted"], r["truncation_measured"].replace("<= ", ""), r["nearest_worst_case"].replace("<= ", ""),
                 r["nearest_measured"].replace("<= ", ""), r["stochastic_measured"].replace("<= ", "")]
         ok &= cells[1:] == want

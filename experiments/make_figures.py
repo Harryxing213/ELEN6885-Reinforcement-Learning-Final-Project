@@ -30,7 +30,7 @@ plt.rcParams.update({
     "legend.fontsize": 7, "pdf.fonttype": 42, "ps.fonttype": 42, "axes.edgecolor": MUTED, "axes.labelcolor": INK,
     "xtick.color": MUTED, "ytick.color": MUTED, "text.color": INK, "axes.linewidth": 0.6, "xtick.major.width": 0.6,
     "ytick.major.width": 0.6, "xtick.major.size": 2.5, "ytick.major.size": 2.5, "axes.spines.top": False,
-    "axes.spines.right": False, "grid.color": GRID, "grid.linewidth": 0.5, "lines.linewidth": 1.5, "lines.markersize": 4.2,
+    "axes.spines.right": False, "grid.color": GRID, "grid.linewidth": 0.5, "lines.linewidth": 1.5, "lines.markersize": 3.0,
     "savefig.bbox": "tight", "savefig.pad_inches": 0.02,
 })
 
@@ -53,10 +53,10 @@ def series(ax, x, y, mode, label=None, se=None, hollow=None, ls="-", **kw):
     c = COL[mode]
     if se is not None:
         ax.fill_between(x, np.array(y) - se, np.array(y) + se, color=c, alpha=0.16, lw=0)
-    ax.plot(x, y, ls, color=c, marker=MRK[mode], mfc=c, mec="white", mew=0.6, label=label, **kw)
+    ax.plot(x, y, ls, color=c, marker=MRK[mode], mfc=c, mec="white", mew=0.45, label=label, **kw)
     if hollow is not None and np.any(hollow):
         xs, ys = np.array(x)[hollow], np.array(y)[hollow]
-        ax.plot(xs, ys, "none", marker=MRK[mode], mfc="white", mec=c, mew=0.9, ls="none")
+        ax.plot(xs, ys, "none", marker=MRK[mode], mfc="white", mec=c, mew=0.65, ls="none")
 
 
 # ----------------------------------------------------------------------------------------------
@@ -77,10 +77,10 @@ def fig_prediction():
         pred = [max([F for F, (_, pr) in frozen[(n, mode, a)].items() if pr == 1], default=np.nan) for a in al]
         ax.plot(al, pred, ls, color=COL[mode], lw=1.5, zorder=2)
         ax.plot(al, meas, "none", marker=MRK[mode], mfc=COL[mode] if n == 5 else "white", mec="white" if n == 5 else COL[mode],
-                mew=0.6 if n == 5 else 0.9, ls="none", zorder=3)
+                mew=0.45 if n == 5 else 0.65, ls="none", zorder=3)
     al19 = sorted({k[2] for k in frozen if k[0] == 19 and k[1] == "truncate"})
     m19 = [max([F for F, (sh, _) in frozen[(19, "truncate", a)].items() if sh == 1.0], default=np.nan) for a in al19]
-    ax.plot(al19, m19, "none", marker="v", mfc="white", mec=COL["truncate"], mew=0.9, ls="none", ms=6.5, zorder=2.5)
+    ax.plot(al19, m19, "none", marker="v", mfc="white", mec=COL["truncate"], mew=0.65, ls="none", ms=4.5, zorder=2.5)
     ax.set_xscale("log", base=2); ax.invert_xaxis()
     ax.set_xticks([0.4, 0.1, 0.025, 0.00625]); ax.set_xticklabels(["0.4", "0.1", "0.025", "0.00625"])
     ax.set_ylim(0.5, 10.6); ax.set_yticks(range(2, 10, 2))
@@ -97,7 +97,7 @@ def fig_prediction():
                if r["mode"] == "truncate" and int(r["n"]) == n and float(r["frozen_share"]) == 0.0 and r["dev_pred"] not in ("", "0.0")]
         x, y = np.array(pts).T
         ax.plot(x, y, "none", marker="v", mfc="white" if hollow else COL["truncate"], mec=COL["truncate"] if hollow else "white",
-                mew=0.9 if hollow else 0.5, ls="none", ms=4.6, label=f"{n} states", zorder=3)
+                mew=0.65 if hollow else 0.4, ls="none", ms=2.8, label=f"{n} states", zorder=3)
     lim = (3e-4, 3.0)
     ax.plot(lim, lim, color=MUTED, lw=0.8, zorder=1)
     ax.set_xscale("log"); ax.set_yscale("log"); ax.set_xlim(*lim); ax.set_ylim(*lim)
@@ -179,10 +179,10 @@ def fig_control():
             se = np.array([float(d[mode][F]["score_se"]) for F in Fs]) if col == "score_mean" else None
             if env == "cliff" and mode == "truncate":          # coincides with stochastic rounding: a wide line underneath
                 ax.plot(Fs, y, color=COL[mode], lw=3.4, solid_capstyle="round", zorder=2)
-                hs.append(plt.Line2D([], [], color=COL[mode], marker=MRK[mode], mfc=COL[mode], mec="white", mew=0.6, lw=1.3, ms=3.6,
+                hs.append(plt.Line2D([], [], color=COL[mode], marker=MRK[mode], mfc=COL[mode], mec="white", mew=0.45, lw=1.3, ms=2.6,
                                      label=NAME[mode]))
                 continue
-            series(ax, Fs, y, mode, se=se, label=NAME[mode], lw=1.3, ms=3.6, zorder=3)
+            series(ax, Fs, y, mode, se=se, label=NAME[mode], lw=1.3, ms=2.6, zorder=3)
             hs.append(ax.lines[-1])
         handles = hs + [hf]
         row = thresholds(TASK[env], alpha)
