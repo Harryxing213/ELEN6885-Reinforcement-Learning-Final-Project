@@ -10,16 +10,16 @@ update with the reward changed by the rounding error divided by the step size. R
 perturbation of the reward, amplified by 1/alpha. From this we derive word-length rules and test them
 with a bit-exact simulator.
 
-* Report (Draft 1, Dec 15): [`paper/main.pdf`](paper/main.pdf)
+* Report: [`paper/main.pdf`](paper/main.pdf)
 * Supplement with the proofs, the experimental details and the full tables: [`paper/supplement.pdf`](paper/supplement.pdf)
 * All numbers in the report come from the files in [`results/`](results/). The check sheet
-  [`docs/number_check.md`](docs/number_check.md) maps every number in the report to its result file
-  (90 of 90 statements match; `docs/number_check.csv` is the same sheet for Excel).
+  [`docs/number_check.md`](docs/number_check.md) compares the numbers stated in the report with their
+  result files (88 of 88 statements match; `docs/number_check.csv` is the same sheet for Excel).
 
 ## Main results
 
-F is the number of fractional bits of the value word, LSB = 2^-F, alpha the step size. Every setting
-has 30 seeds.
+F is the number of fractional bits of the value word, LSB = 2^-F, alpha the step size. The tabular
+sweeps use 30 seeds for every setting; the actor-critic study uses four sampling seeds.
 
 | Question | Prediction | Measurement | Details |
 |---|---|---|---|
@@ -51,7 +51,7 @@ which all seeds learn the optimal policy):
 ```
 fxtd/           fixed-point TD(0) and Q-learning library: bit-exact, with a scalar reference
                 implementation and a vectorised NumPy engine that agree bit for bit
-tests/          107 unit tests (pytest)
+tests/          110 unit tests (pytest)
 experiments/    one script per experiment; each writes CSV files and a Markdown summary to results/
 results/        the outputs of those scripts, as used in the report
 actor_critic/   the actor-critic study: environment, experiment and label scripts, collected data
@@ -67,7 +67,7 @@ Python 3.10 or newer.
 python -m venv .venv
 .venv\Scripts\activate            # Windows;  on macOS or Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python -m pytest -q               # 107 tests, about half a minute
+python -m pytest -q               # 110 tests, about half a minute
 ```
 
 ## Reproducing the results
@@ -86,7 +86,7 @@ Run the scripts from the repository root. Seeds are fixed. Times are for two CPU
 | E3 precision selection | `python experiments/precision_selection.py` | `precision_selection.md` | 1 min |
 | Figures and tables of the report | `python experiments/make_figures.py` | `paper/figures/` | seconds |
 | Tables of the supplement | `python experiments/make_supplement_tables.py` | `paper/supp/` | seconds |
-| Check of every number in the report | `python experiments/check_report_numbers.py` | `docs/number_check.md`, `.csv` | 20 s |
+| Check of the numbers in the report | `python experiments/check_report_numbers.py` | `docs/number_check.md`, `.csv` | 20 s |
 
 Add `--quick` to a sweep for a short trial run; it writes to separate files. The earlier checks of
 Nov 22 (`repro_randomwalk.py`, `repro_frozenlake.py`, `shift_fit.py`, `band_usage.py`,
@@ -100,13 +100,12 @@ supplement: `pdflatex supplement` twice. The `paper/` folder can also be uploade
 `actor_critic/` holds Harry's pipeline. A softmax actor is trained on FrozenLake 4x4 with a float64
 critic and then frozen. A float64 critic and a quantised critic then learn on the same path, for six
 word lengths and four sampling seeds. Every 200 episodes the scripts record 12 statistics of the
-quantised critic and an oracle label: the smallest candidate word length with which 200 further
-episodes end within 0.01 RMSE of the float64 critic.
+quantised critic and an oracle label: the smallest candidate word length whose mean RMSE against the
+reference values is at most 0.01 above that of the float64 critic after 200 further episodes.
 
 * `actor_critic/Experiment/FrozenLake_Experiment.py` collects the runs, `generate_labels.py` computes
-  the labels, and `results.zip` holds the collected data.
+  the labels, and `results.zip` holds the collected data (24 collection runs and the warm-up run).
 * `actor_critic/labels_complete/` is the output of `generate_labels.py` over all 1,200 checkpoints.
-  It reproduces the 434 labels of the partial run inside `results.zip` exactly.
 * `experiments/precision_selection.py` analyses the labels.
 * The original notes on the pipeline, in Chinese, are in `actor_critic/README_zh.md`.
 
